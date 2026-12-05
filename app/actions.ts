@@ -1,0 +1,250 @@
+"use server";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import sharp from "sharp";
+import { currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
+import { database, one, rows } from "../lib/db";
+import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
+import { confirmPayment, fulfill, reprice, reserve, type Order } from "../lib/shop";
+import { categories, conditions, share } from "../domain/rules";
+import { createHash, randomUUID } from "node:crypto";
+
+const text = (min=1,max=200) => z.string().trim().min(min).max(max);
+const uuid = z.uuid();
+const emailSchema = z.email().max(254).transform(v=>v.toLowerCase());
+async function user() { const value=await currentUser(); if(!value) throw new Error("Entre na sua conta para continuar."); return value; }
+function fail(error:unknown) {
+  if(error instanceof z.ZodError) return "Confira os campos obrigatórios e os formatos informados.";
+  if(error instanceof Error && !("code" in error)) return error.message;
+  return "Não foi possível concluir a operação. Tente novamente.";
+}
+function safeRoute(path:string) { return /^\/(?!\/)[a-z0-9/.-]*$/i.test(path)?path:"/conta"; }
+function result(path:string,key:string,message:string):never { redirect(safeRoute(path)+"?"+new URLSearchParams({[key]:message})); }
+
+export async function authenticate(form:FormData) {
+  const register=form.get("mode")==="register";
+  const path=register?"/cadastro":"/login";
+  try {
+    const email=emailSchema.parse(form.get("email"));
+    const password=text(register?12:1,128).parse(form.get("password"));
+    const key=createHash("sha256").update(email).digest("hex");
+    const rate=await one<{count:number}>(`INSERT INTO attempts VALUES($1,1,now()+interval '15 minutes') ON CONFLICT(key) DO UPDATE SET
+      count=CASE WHEN attempts.until<=now() THEN 1 ELSE attempts.count+1 END,
+      until=CASE WHEN attempts.until<=now() THEN now()+interval '15 minutes' ELSE attempts.until END RETURNING count`,[key]);
+    if(rate.count>12) throw new Error("Aguarde alguns minutos antes de tentar novamente.");
+    let id:string;
+    if(register) {
+      const name=text(2,100).parse(form.get("name"));
+      if(email.endsWith("@demo.dnovo.test")) throw new Error("Use um endereço de e-mail pessoal.");
+      const account=await one<{id:string}>("INSERT INTO users(email,name,password) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id",[email,name,await hashPassword(password)]);
+      if(!account) throw new Error("Não foi possível criar a conta com este e-mail.");
+      id=account.id;
+    } else {
+      const account=await one<User & {password:string}>("SELECT * FROM users WHERE email=$1",[email]);
+      if(!await verifyPassword(password,account?.password)) throw new Error("E-mail ou senha inválidos.");
+      id=account.id;
+    }
+    await startSession(id);
+  } catch(error) { result(path,"erro",fail(error)); }
+  redirect("/conta");
+}
+export async function logout() { await endSession(); redirect("/"); }
+
+export async function submitPiece(form:FormData) {
+  let id:string;
+  try {
+    const actor=await user();
+    const fields=z.object({name:text(2),category:z.enum(categories),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
+    const images=form.getAll("photos").filter((p):p is File=>p instanceof File&&p.size>0);
+    if(images.length<1||images.length>6||images.some(p=>p.size>2_000_000)) throw new Error("Envie de 1 a 6 imagens, de até 2 MB cada.");
+    const buffers=await Promise.all(images.map(async photo=>{
+      const data=Buffer.from(await photo.arrayBuffer());
+      try {
+        const pipeline=sharp(data,{limitInputPixels:25000000,failOn:"error"});
+        const {format,pages}=await pipeline.metadata();
+        if(!format||!["jpeg","png","webp"].includes(format)||(pages??1)>1) throw new Error("Formato de imagem inválido.");
+        return {data:await pipeline.autoOrient().resize(1600,1600,{fit:"inside",withoutEnlargement:true}).webp({quality:85}).toBuffer(),mime:"image/webp"};
+      } catch {
+        throw new Error("Use fotografias estáticas JPEG, PNG ou WebP válidas, de até 25 megapixels.");
+      }
+    }));
+    id=await (await database()).transaction(async tx=>{
+      const item=await one<{id:string}>(`INSERT INTO submissions(owner_id,name,category,brand,size,color,material,condition,description,details)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,[actor.id,fields.name,fields.category,fields.brand,fields.size,fields.color,fields.material,fields.condition,fields.description,JSON.stringify(Object.fromEntries(["subcategory","usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)])))],tx);
+      for(const [index,image] of buffers.entries()) await rows("INSERT INTO photos(submission_id,mime,data,position) VALUES($1,$2,$3,$4)",[item.id,image.mime,image.data,index],tx);
+      await audit(tx,actor.id,"submission",item.id,"submitted");
+      return item.id;
+    });
+  } catch(error) { result("/cadastrar-peca","erro",fail(error)); }
+  redirect("/pecas/"+id);
+}
+export async function pieceAction(form:FormData) {
+  const path=safeRoute(String(form.get("back")??"/conta"));
+  try {
+    const values=Object.fromEntries([...form.entries()].filter((entry):entry is [string,string]=>typeof entry[1]==="string"));
+    await advance(await user(),uuid.parse(values.id),values.action,values);
+  } catch(error) { result(path,"erro",fail(error)); }
+  result(path,"ok","Etapa registrada.");
+}
+export async function productAction(form:FormData) {
+  const path=safeRoute(String(form.get("back")??"/comprar"));
+  const actor=await currentUser();
+  if(!actor) redirect("/login");
+  try {
+    const id=uuid.parse(form.get("id"));
+    const action=z.enum(["favorite","unfavorite","add","remove"]).parse(form.get("action"));
+    if(action==="favorite") await rows("INSERT INTO favorites SELECT $1,id FROM products WHERE id=$2 ON CONFLICT DO NOTHING",[actor.id,id]);
+    if(action==="unfavorite") await rows("DELETE FROM favorites WHERE user_id=$1 AND product_id=$2",[actor.id,id]);
+    if(action==="add") {
+      const product=await one("SELECT id FROM products WHERE id=$1 AND status='available' AND owner_id IS DISTINCT FROM $2",[id,actor.id]);
+      if(!product) throw new Error("Esta peça está indisponível para compra.");
+      await rows("INSERT INTO cart VALUES($1,$2) ON CONFLICT DO NOTHING",[actor.id,id]);
+    }
+    if(action==="remove") await rows("DELETE FROM cart WHERE user_id=$1 AND product_id=$2",[actor.id,id]);
+  } catch(error) { result(path,"erro",fail(error)); }
+  if(form.get("action")==="add"||form.get("action")==="remove") redirect("/carrinho");
+  result(path,"ok","Favoritos atualizados.");
+}
+export async function checkout(form:FormData) {
+  let id:string;
+  try {
+    const data=z.object({recipient:text(2,100),postal:z.string().regex(/^\d{5}-?\d{3}$/),street:text(),city:text(),region:z.string().regex(/^[A-Za-z]{2}$/),terms:z.literal("on")}).parse(Object.fromEntries(form));
+    id=await reserve(await user(),data,form.get("credits")==="on");
+  } catch(error) { result("/checkout","erro",fail(error)); }
+  redirect("/pedidos/"+id);
+}
+export async function orderAction(form:FormData) {
+  const path=safeRoute(String(form.get("back")??"/conta"));
+  try {
+    const actor=await user();
+    const id=uuid.parse(form.get("id"));
+    const action=z.enum(["pay","ship","deliver","release"]).parse(form.get("action"));
+    if(action==="pay") {
+      const order=await one<Order>("SELECT external_amount FROM orders WHERE id=$1 AND user_id=$2",[id,actor.id]);
+      if(!order) throw new Error("Pedido indisponível.");
+      await confirmPayment(id,"browser-sandbox:"+id,order.external_amount,actor.id);
+    } else await fulfill(actor,id,action,String(form.get("tracking")??""));
+  } catch(error) { result(path,"erro",fail(error)); }
+  result(path,"ok","Pedido atualizado.");
+}
+export async function subscribe(form:FormData) {
+  try { await rows("INSERT INTO newsletter(email) VALUES($1) ON CONFLICT DO NOTHING",[emailSchema.parse(form.get("email"))]); }
+  catch(error) { result("/","erro",fail(error)); }
+  result("/","ok","Inscrição realizada.");
+}
+export async function walletAction(form:FormData) {
+  try {
+    const actor=await user();
+    const amount=z.coerce.number().int().min(100).max(100000000).parse(form.get("amount"));
+    await (await database()).transaction(async tx=>{
+      await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE",[actor.id],tx);
+      if(((await balances(actor.id,tx)).financial??0)<amount) throw new Error("Saldo financeiro insuficiente.");
+      const id=randomUUID();
+      await transfer(tx,"convert:"+id,actor.id,"financial","principal",amount,id);
+      await transfer(tx,"convert:bonus:"+id,actor.id,"company","promo",share(amount,(await commercial(tx)).bonusBps),id);
+      await audit(tx,actor.id,"wallet",id,"conversion",{amount});
+    });
+  } catch(error) { result("/carteira","erro",fail(error)); }
+  result("/carteira","ok","Conversão registrada.");
+}
+export async function runPrices() {
+  try { const actor=await user(); assertPermission(actor,"pricing"); await reprice(actor.id); }
+  catch(error) { result("/admin","erro",fail(error)); }
+  result("/admin","ok","Preços recalculados.");
+}
+export async function saveSettings(form:FormData) {
+  const path="/admin/configuracoes";
+  try {
+    const actor=await user();
+    assertPermission(actor,"settings");
+    const data=z.object({
+      inboundAddress:z.string().trim().max(600),
+      proposalDays:z.coerce.number().int().min(1).max(90),
+      reserveMinutes:z.coerce.number().int().min(1).max(1440),
+      commissionBps:z.coerce.number().int().min(0).max(10000),
+      bonusBps:z.coerce.number().int().min(0).max(10000),
+      promoLimitBps:z.coerce.number().int().min(0).max(10000),
+      releaseDays:z.coerce.number().int().min(7).max(365),
+      clearanceDays:z.coerce.number().int().min(1).max(1095),
+      clearanceDiscountBps:z.coerce.number().int().min(1).max(9999),
+    }).parse(Object.fromEntries(form));
+    const curve=z.array(z.coerce.number().int().min(0).max(10000)).length(6).refine(steps=>steps.every((step,i)=>!i||step>=steps[i-1]),"Use descontos acumulados crescentes.");
+    const ownCurve=curve.parse(String(form.get("ownCurve")??"").split(","));
+    const consignedCurve=curve.parse(String(form.get("consignedCurve")??"").split(","));
+    const {inboundAddress,...commercialFields}=data;
+    const configured={...commercialFields,ownCurve,consignedCurve};
+    await (await database()).transaction(async tx=>{
+      await rows("SELECT key FROM settings WHERE key IN ('brand','commercial') ORDER BY key FOR UPDATE",[],tx);
+      const before=await commercial(tx);
+      await rows("UPDATE settings SET value=$1 WHERE key='commercial'",[JSON.stringify(configured)],tx);
+      await rows("UPDATE settings SET value=jsonb_set(value,'{inboundAddress}',to_jsonb($1::text)) WHERE key='brand'",[inboundAddress],tx);
+      await audit(tx,actor.id,"settings",actor.id,"commercial.updated",{before,after:configured});
+    });
+  } catch(error) { result(path,"erro",fail(error)); }
+  result(path,"ok","Parâmetros atualizados.");
+}
+
+export async function registerInbound(form:FormData) {
+  try {
+    const actor=await user();
+    const ids=z.array(uuid).min(1).max(30).parse(form.getAll("pieces"));
+    await dispatchBatch(actor,[...new Set(ids)],text(4,70).parse(form.get("tracking")),text(1,100).parse(form.get("carrier")));
+  } catch(error) { result("/envios","erro",fail(error)); }
+  result("/envios","ok","Lote de envio registrado.");
+}
+export async function buyerReturn(form:FormData) {
+  const path=safeRoute(String(form.get("back")??"/conta"));
+  try {
+    const action=z.enum(["request","tracking","inspect","refund"]).parse(form.get("action"));
+    const {advanceReturn}=await import("../lib/returns");
+    await advanceReturn(await user(),uuid.parse(form.get("id")),action,text(0,1000).parse(form.get("value")??""));
+  } catch(error) { result(path,"erro",fail(error)); }
+  result(path,"ok","Devolução atualizada.");
+}
+
+export async function withdrawalRequest(form: FormData) {
+  try {
+    const actor = await user();
+    const requestKey = uuid.parse(form.get("requestKey"));
+    const amount = z.coerce.number().int().min(100).max(100000000).parse(form.get("amount"));
+    const { requestWithdrawal } = await import("../lib/withdrawals");
+    await requestWithdrawal(actor, amount, requestKey);
+  } catch (error) { result("/saques", "erro", fail(error)); }
+  result("/saques", "ok", "Solicitação de saque registrada.");
+}
+
+export async function withdrawalTransition(form: FormData) {
+  let path = "/admin/saques";
+  try {
+    const actor = await user();
+    const action = z.enum(["validating", "approved", "processing", "paid", "rejected", "cancelled", "failed"]).parse(form.get("action"));
+    if (action === "cancelled") path = "/saques";
+    const id = uuid.parse(form.get("id"));
+    const { advanceWithdrawal } = await import("../lib/withdrawals");
+    await advanceWithdrawal(actor, id, action);
+  } catch (error) { result(path, "erro", fail(error)); }
+  result(path, "ok", "Status do saque atualizado.");
+}
+
+export async function clearanceRequest(form: FormData) {
+  try {
+    const actor = await user();
+    const product = uuid.parse(form.get("product"));
+    const amount = z.coerce.number().int().min(1).max(100000000).parse(form.get("amount"));
+    const { proposeClearance } = await import("../lib/clearances");
+    await proposeClearance(actor, product, amount, text(4, 500).parse(form.get("reason")));
+  } catch (error) { result("/admin/liquidacoes", "erro", fail(error)); }
+  result("/admin/liquidacoes", "ok", "Sugestão de liquidação registrada.");
+}
+
+export async function clearanceTransition(form: FormData) {
+  let path = "/admin/liquidacoes";
+  try {
+    const actor = await user();
+    const action = z.enum(["consent", "decline", "apply", "cancel"]).parse(form.get("action"));
+    if (action === "consent" || action === "decline") path = "/liquidacoes";
+    const { advanceClearance } = await import("../lib/clearances");
+    await advanceClearance(actor, uuid.parse(form.get("id")), action);
+  } catch (error) { result(path, "erro", fail(error)); }
+  result(path, "ok", "Liquidação atualizada.");
+}

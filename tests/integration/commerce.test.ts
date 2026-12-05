@@ -1,0 +1,176 @@
+import { afterAll,beforeAll,describe,expect,it } from "vitest";
+import { mkdtemp,rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { database,one,rows } from "../../lib/db";
+import { advance,balances,dispatchBatch,transfer } from "../../lib/workflow";
+import { reserve,confirmPayment } from "../../lib/shop";
+import { advanceReturn } from "../../lib/returns";
+import { advanceClearance, proposeClearance } from "../../lib/clearances";
+import type { User } from "../../lib/auth";
+
+let folder:string;
+let client:User;
+let admin:User;
+let buyerA:User;
+let buyerB:User;
+let piece:string;
+let product:string;
+let order:string;
+let winner:User;
+const address={recipient:"Teste"};
+async function actor(email:string,role:User["role"]) {
+ return one<User>("INSERT INTO users(email,name,password,role) VALUES($1,'Teste','hash',$2) RETURNING id,email,name,role",[email,role]);
+}
+beforeAll(async()=>{
+ folder=await mkdtemp(join(tmpdir(),"dnovo-vitest-"));
+ process.env.DNOVO_DATA_DIR=folder;
+ process.env.DNOVO_PAYMENT_SANDBOX="1";
+ process.env.DNOVO_DEMO="0";
+ client=await actor("client@example.test","cliente");
+ admin=await actor("admin@example.test","admin");
+ buyerA=await actor("a@example.test","cliente");
+ buyerB=await actor("b@example.test","cliente");
+ piece=(await one<{id:string}>(`INSERT INTO submissions(owner_id,name,brand,category,size,color,material,condition,description)
+   VALUES($1,'Casaco','Marca','Roupas','M','Marrom','Lã','Excelente','Casaco teste') RETURNING id`,[client.id])).id;
+ await rows("INSERT INTO photos(submission_id,mime,data,position) VALUES($1,'image/png',decode('00','hex'),0)",[piece]);
+});
+afterAll(async()=>{if(folder){await (await database()).close();await rm(folder,{recursive:true,force:true});}});
+describe("fluxo persistido",()=>{
+ it("bloqueia publicação sem aprovação e alteração por operador sem permissão",async()=>{
+  await expect(advance(admin,piece,"publish",{})).rejects.toThrow();
+  await expect(advance(client,piece,"propose",{resale:"10000",floor:"7500",direct:"3500"})).rejects.toThrow("permissão");
+ });
+ it("registra proposta, aceite, recebimento, inspeção e publicação",async()=>{
+  await advance(admin,piece,"propose",{resale:"10000",floor:"7500",direct:"3500"});
+  const proposal=await one<{id:string}>("SELECT id FROM proposals WHERE submission_id=$1",[piece]);
+  await expect(advance(buyerA,piece,"respond",{proposal:proposal.id,option:"consign_cash",terms:"on"})).rejects.toThrow();
+  await advance(client,piece,"respond",{proposal:proposal.id,option:"consign_cash",terms:"on"});
+  await advance(client,piece,"dispatch",{tracking:"TESTE-"+piece.slice(0,8)});
+  await advance(admin,piece,"receive",{});
+  await advance(admin,piece,"inspect",{result:"approved",note:"Conferido"});
+  await advance(admin,piece,"publish",{});
+  const row=await one<{id:string;sku:string}>("SELECT id,sku FROM products WHERE submission_id=$1",[piece]);
+  expect(row.sku).toMatch(/^DN-/);
+  product=row.id;
+ });
+ it("concede uma única reserva concorrente",async()=>{
+  await rows("INSERT INTO cart VALUES($1,$3),($2,$3)",[buyerA.id,buyerB.id,product]);
+  await (await database()).transaction(tx=>transfer(tx,"test-credit",buyerA.id,"company","promo",4000,"integration"));
+  const contest=await Promise.allSettled([reserve(buyerA,address,true),reserve(buyerB,address,false)]);
+  expect(contest.filter(x=>x.status==="fulfilled")).toHaveLength(1);
+  const result=contest.find(x=>x.status==="fulfilled");
+  if(!result) throw new Error("Reserva ausente");
+  order=result.value;
+  winner=contest[0].status==="fulfilled"?buyerA:buyerB;
+  expect(await rows("SELECT * FROM reservations WHERE active AND product_id=$1",[product])).toHaveLength(1);
+  if(winner.id===buyerA.id) expect((await balances(buyerA.id)).promo).toBe(1000);
+ });
+ it("processa confirmação duplicada sem criar repasse adicional",async()=>{
+  const record=await one<{external_amount:number}>("SELECT external_amount FROM orders WHERE id=$1",[order]);
+  await Promise.all([confirmPayment(order,"event-1",record.external_amount,winner.id),confirmPayment(order,"event-1",record.external_amount,winner.id)]);
+  expect(await rows("SELECT * FROM payment_events WHERE order_id=$1",[order])).toHaveLength(1);
+  expect(await rows("SELECT amount,status FROM payouts WHERE order_id=$1",[order])).toEqual([{amount:6000,status:"pending"}]);
+  expect((await balances(client.id)).pending).toBe(6000);
+  await expect(rows("UPDATE ledger SET amount=1 WHERE user_id=$1",[client.id])).rejects.toThrow("imutável");
+ });
+ it("reembolsa uma vez, cancela o repasse e restaura cada origem de crédito",async()=>{
+  await advanceReturn(winner,order,"request","Cancelamento de compra antes da expedição");
+  await advanceReturn(admin,order,"inspect","Pedido permaneceu no estoque");
+  await Promise.all([advanceReturn(admin,order,"refund",""),advanceReturn(admin,order,"refund","")]);
+  expect(await rows("SELECT provider FROM refunds WHERE order_id=$1",[order])).toEqual([{provider:"sandbox"}]);
+  expect((await balances(client.id)).pending).toBe(0);
+  if(winner.id===buyerA.id) expect((await balances(winner.id)).promo).toBe(4000);
+ });
+
+});
+
+describe("aceites e regras preservadas",()=>{
+ async function newPiece() {
+  return (await one<{id:string}>(`INSERT INTO submissions(owner_id,name,brand,category,size,color,material,condition,description)
+   VALUES($1,'Bolsa','Marca','Bolsas','M','Marrom','Couro','Excelente','Bolsa teste') RETURNING id`,[client.id])).id;
+ }
+ async function receive(id:string,option:string) {
+  await advance(admin,id,"propose",{resale:"10000",floor:"7500",direct:"3500"});
+  const version=await one<{id:string}>("SELECT id FROM proposals WHERE submission_id=$1",[id]);
+  await advance(client,id,"respond",{proposal:version.id,option,terms:"on"});
+  await advance(client,id,"dispatch",{tracking:"TESTE-"+id.slice(0,8)});
+  await advance(admin,id,"receive",{});
+ }
+ it("bloqueia aceite expirado",async()=>{
+  const id=await newPiece();
+  await rows("UPDATE submissions SET status='PROPOSAL_SENT' WHERE id=$1",[id]);
+  const old=await one<{id:string}>(`INSERT INTO proposals(submission_id,version,author_id,resale,floor,direct,commission_bps,bonus_bps,curve,terms_version,note,expires_at)
+    VALUES($1,1,$2,10000,7500,3500,4000,2000,'[0,500,1000,1500,2000,2500]','sandbox-v1','',now()-interval '1 day') RETURNING id`,[id,admin.id]);
+  await expect(advance(client,id,"respond",{proposal:old.id,option:"direct_cash",terms:"on"})).rejects.toThrow("expirada");
+ });
+ it("credita compra direta em dinheiro após inspeção",async()=>{
+  const id=await newPiece();
+  await receive(id,"direct_cash");
+  expect((await balances(client.id)).financial??0).toBe(0);
+  await advance(admin,id,"inspect",{result:"approved",note:"Conferida"});
+  expect((await balances(client.id)).financial).toBe(3500);
+ });
+ it("exige novo aceite e separa principal de bônus",async()=>{
+  const id=await newPiece();
+  await receive(id,"direct_credit");
+  await advance(admin,id,"inspect",{result:"divergence",note:"Conservação divergente"});
+  await expect(advance(admin,id,"publish",{})).rejects.toThrow();
+  await advance(admin,id,"propose",{resale:"9500",floor:"7000",direct:"3101"});
+  const revision=await one<{id:string}>("SELECT id FROM proposals WHERE submission_id=$1 AND version=2",[id]);
+  await advance(client,id,"respond",{proposal:revision.id,option:"direct_credit",terms:"on"});
+  expect((await balances(client.id)).principal).toBe(3101);
+  expect((await balances(client.id)).promo).toBe(620);
+ });
+ it("agrupa modalidades diferentes no mesmo lote sem permitir peças de outro cliente",async()=>{
+  const ids=[await newPiece(),await newPiece()];
+  for(const [index,id] of ids.entries()) {
+    await advance(admin,id,"propose",{resale:"9500",floor:"7000",direct:"3000"});
+    const proposal=await one<{id:string}>("SELECT id FROM proposals WHERE submission_id=$1",[id]);
+    await advance(client,id,"respond",{proposal:proposal.id,option:index?"consign_cash":"direct_credit",terms:"on"});
+  }
+  await expect(dispatchBatch(buyerA,ids,"LOTE-0123","Correios")).rejects.toThrow("peças próprias");
+  const batch=await dispatchBatch(client,ids,"LOTE-0123","Correios");
+  expect(await rows("SELECT status FROM submissions WHERE inbound_id=$1",[batch])).toEqual([{status:"IN_TRANSIT"},{status:"IN_TRANSIT"}]);
+ });
+ it("encaminha devolução quando a revisão é recusada",async()=>{
+  const id=await newPiece();
+  await receive(id,"consign_cash");
+  await advance(admin,id,"inspect",{result:"divergence",note:"Conservação divergente"});
+  await advance(admin,id,"propose",{resale:"9500",floor:"7000",direct:"3000"});
+  const revision=await one<{id:string}>("SELECT id FROM proposals WHERE submission_id=$1 AND version=2",[id]);
+  await advance(client,id,"respond",{proposal:revision.id,option:"declined"});
+  expect(await one("SELECT status FROM submissions WHERE id=$1",[id])).toEqual({status:"RETURN_PENDING"});
+  expect(await rows("SELECT id FROM agreements WHERE submission_id=$1",[id])).toEqual([]);
+ });
+});
+
+describe("liquidações especiais", () => {
+ async function clearanceProduct(mode: string) {
+  return (await one<{ id: string }>(`INSERT INTO products
+    (slug,sku,owner_id,name,brand,category,size,color,material,condition,description,initial_price,price,floor,cost,mode,curve,status,demo)
+    VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Casaco','Marca','Roupas','M','Marrom','Lã','Excelente','Teste',10000,10000,7500,4000,$2,'[0,500,1000,1500,2000,2500]','available',true)
+    RETURNING id`, [client.id, mode])).id;
+ }
+ it("preserva preço e exige autorização específica antes da aprovação comercial", async () => {
+  const id = await clearanceProduct("consigned");
+  const request = await proposeClearance(admin, id, 6900, "Baixa rotatividade");
+  expect(request.status).toBe("waiting_owner");
+  await expect(advanceClearance(admin, request.id, "apply")).rejects.toThrow("autorização");
+  await expect(advanceClearance(buyerA, request.id, "consent")).rejects.toThrow("indisponível");
+  await advanceClearance(client, request.id, "consent");
+  expect(await one("SELECT price FROM products WHERE id=$1", [id])).toEqual({ price: 10000 });
+  await expect(advanceClearance(client, request.id, "apply")).rejects.toThrow("permissão");
+  await Promise.all([advanceClearance(admin, request.id, "apply"), advanceClearance(admin, request.id, "apply")]);
+  expect(await one("SELECT price,floor,commission_bps FROM products WHERE id=$1", [id])).toEqual({ price: 6900, floor: 6900, commission_bps: 4000 });
+  expect(await rows("SELECT id FROM price_history WHERE product_id=$1", [id])).toHaveLength(1);
+ });
+ it("preserva o piso próprio e exige nova proposta quando o preço muda", async () => {
+  const id = await clearanceProduct("own");
+  await expect(proposeClearance(admin, id, 7000, "Baixa rotatividade")).rejects.toThrow("limite de estoque próprio");
+  const request = await proposeClearance(admin, id, 8000, "Baixa rotatividade");
+  await rows("UPDATE products SET price=9500 WHERE id=$1", [id]);
+  await expect(advanceClearance(admin, request.id, "apply")).rejects.toThrow("mudou");
+  expect(await one("SELECT price FROM products WHERE id=$1", [id])).toEqual({ price: 9500 });
+ });
+});

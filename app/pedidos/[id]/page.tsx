@@ -1,0 +1,49 @@
+import Link from "next/link";
+import { notFound,redirect } from "next/navigation";
+import { z } from "zod";
+import { currentUser, permitted } from "../../../lib/auth";
+import { one, rows } from "../../../lib/db";
+import type { Order } from "../../../lib/shop";
+import { brl, date } from "../../../domain/rules";
+import type { BuyerReturn } from "../../../lib/returns";
+import { buyerReturn,orderAction } from "../../actions";
+import { Notice, PageTitle, Status, TextLink } from "../../ui";
+export const dynamic="force-dynamic";
+export const metadata={title:"Detalhes do pedido",robots:{index:false,follow:false}};
+export default async function OrderPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<Record<string,string|undefined>>}) {
+  const [actor,{id},query]=await Promise.all([currentUser(),params,searchParams]);
+  if(!actor) redirect("/login");
+  if(!z.uuid().safeParse(id).success) notFound();
+  const order=await one<Order & {expired:boolean}>("SELECT *,expires_at<=now() expired FROM orders WHERE id=$1",[id]);
+  const owner=order?.user_id===actor.id;
+  if(!order||(!owner&&!["orders","ship","finance","inspect"].some(p=>permitted(actor,p)))) notFound();
+  const items=await rows<{name:string;slug:string;price:number}>("SELECT p.name,p.slug,i.price FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=$1",[id]);
+  const credits=await rows<{account:string;amount:number}>("SELECT account,amount FROM order_credits WHERE order_id=$1",[id]);
+  const payouts=permitted(actor,"finance")?await rows<{id:string;amount:number;status:string}>("SELECT id,amount,status FROM payouts WHERE order_id=$1",[id]):[];
+  const hidden=(action:string)=><><input type="hidden" name="id" value={id}/><input type="hidden" name="back" value={"/pedidos/"+id}/><input type="hidden" name="action" value={action}/></>;
+  const returned=await one<BuyerReturn>("SELECT * FROM buyer_returns WHERE order_id=$1",[id]);
+  const expired=order.status==="pending"&&order.expired;
+  return <div className="wrap page"><TextLink href={owner?"/conta":"/admin"}>{owner?"Minha conta":"Painel administrativo"}</TextLink><PageTitle kicker="PEDIDOS" title={"Pedido #"+id.slice(0,8)}><p>Criado em {date(order.created_at)}</p></PageTitle><Notice query={query}/>
+    <div className="split"><section className="panel"><Status value={order.status}/>{order.tracking&&<p>Rastreamento: {order.tracking}</p>}
+      {items.map(item=><div className="row" key={item.slug}><Link href={"/produto/"+item.slug}>{item.name}</Link><strong>{brl(item.price)}</strong></div>)}
+      <div className="row"><span>Frete</span><strong>{brl(order.shipping)}</strong></div>
+      {credits.map(c=><div className="row" key={c.account}><span>{{financial:"Saldo financeiro",principal:"Crédito convertido",promo:"Bônus promocional"}[c.account]}</span><strong>−{brl(c.amount)}</strong></div>)}
+      <div className="row"><span>Total do pagamento</span><strong>{brl(order.external_amount)}</strong></div>
+    </section><div>
+      {owner&&order.status==="pending"&&process.env.DNOVO_PAYMENT_SANDBOX==="1"&&<form action={orderAction} className="panel stack">{hidden("pay")}<h3>Pagamento sandbox</h3><p>Nenhuma cobrança real será efetuada.</p>{expired?<p role="alert">A reserva expirou.</p>:<button className="button primary">Simular pagamento Pix</button>}</form>}
+      {permitted(actor,"ship")&&order.status==="paid"&&<form action={orderAction} className="panel stack">{hidden("ship")}<label>Rastreamento do pedido<input name="tracking" required/></label><button className="button primary">Registrar expedição</button></form>}
+      {permitted(actor,"ship")&&order.status==="shipped"&&<form action={orderAction} className="panel">{hidden("deliver")}<button className="button primary">Confirmar entrega</button></form>}
+      {payouts.length>0&&<section className="panel"><h3>Repasses consignados</h3>{payouts.map(p=><div className="row" key={p.id}><Status value={p.status}/><strong>{brl(p.amount)}</strong></div>)}
+        {order.status==="delivered"&&payouts.some(p=>p.status==="pending")&&<form action={orderAction}>{hidden("release")}<button className="button primary">Validar liberação de repasses</button></form>}</section>}
+      {process.env.DNOVO_PAYMENT_SANDBOX==="1"&&owner&&!returned&&["paid","shipped","delivered"].includes(order.status)&&<form className="panel stack" action={buyerReturn}>
+        {hidden("request")}<h3>{order.status==="paid"?"Solicitar cancelamento":"Solicitar devolução"}</h3><p>Solicitação para o pedido inteiro no sandbox.</p><label>Motivo<textarea name="value" minLength={4} maxLength={1000} required/></label><button className="button">Registrar solicitação</button>
+      </form>}
+      {returned&&<section className="panel stack"><h3>Devolução ou cancelamento</h3><Status value={returned.status}/><p>{returned.reason}</p>{returned.tracking&&<p>Rastreamento de retorno: {returned.tracking}</p>}
+        {returned.status==="refunded"&&<p>Pagamento reembolsado em sandbox. Créditos restituídos conforme a origem.</p>}
+        {owner&&returned.status==="requested"&&returned.original_order_status!=="paid"&&<form className="stack" action={buyerReturn}>{hidden("tracking")}<label>Rastreamento de retorno<input name="value" required minLength={4} maxLength={70}/></label><button className="button">Registrar postagem de retorno</button></form>}
+        {permitted(actor,"inspect")&&(returned.status==="in_transit"||(returned.status==="requested"&&returned.original_order_status==="paid"))&&<form className="stack" action={buyerReturn}>{hidden("inspect")}<label>Conferência do retorno<textarea name="value" required minLength={4} maxLength={1000}/></label><button className="button">Registrar conferência</button></form>}
+        {permitted(actor,"finance")&&returned.status==="inspected"&&<form action={buyerReturn}>{hidden("refund")}<button className="button primary">Confirmar reembolso sandbox</button></form>}
+      </section>}
+    </div></div>
+  </div>;
+}

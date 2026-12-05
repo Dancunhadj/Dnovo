@@ -1,0 +1,126 @@
+import { database, one, rows, type Queryable } from "./db";
+import { assertPermission, type User } from "./auth";
+import { audit, balances, commercial, transfer } from "./workflow";
+import { calculatePrice, share, splitCredits } from "../domain/rules";
+
+export type Product = {id:string;slug:string;sku:string;name:string;brand:string;category:string;size:string;color:string;material:string;condition:string;description:string;image:string|null;initial_price:number;price:number;status:string;demo:boolean};
+export type Order = {id:string;user_id:string;status:string;subtotal:number;shipping:number;external_amount:number;expires_at:string;created_at:string;tracking:string;delivered_at:string};
+type Snapshot = {product_id:string;price:number;mode:string;commission_bps:number;owner_id:string|null;agreement_id:string|null};
+
+export async function expireSandboxOrders(tx:Queryable) {
+  if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") return;
+  const expired = await rows<{id:string; user_id:string}>(`SELECT id,user_id FROM orders WHERE status='pending' AND expires_at<=now() ORDER BY id FOR UPDATE SKIP LOCKED`,[],tx);
+  for(const order of expired) {
+    await rows("UPDATE orders SET status='cancelled' WHERE id=$1",[order.id],tx);
+    await rows("UPDATE products SET status='available' WHERE id IN (SELECT product_id FROM reservations WHERE order_id=$1 AND active)",[order.id],tx);
+    await rows("UPDATE reservations SET active=false WHERE order_id=$1",[order.id],tx);
+    for(const credit of await rows<{account:string;amount:number}>("SELECT account,amount FROM order_credits WHERE order_id=$1",[order.id],tx)) {
+      await transfer(tx,"expiry:"+order.id+":"+credit.account,order.user_id,"reserved",credit.account,credit.amount,order.id);
+    }
+    await audit(tx,null,"order",order.id,"expired");
+  }
+}
+export async function reserve(user:User,address:object,useCredit:boolean) {
+  if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("Checkout indisponível. O provedor de pagamentos ainda não foi ativado.");
+  return (await database()).transaction(async tx=>{
+    await expireSandboxOrders(tx);
+    await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE",[user.id],tx);
+    const products = await rows<Snapshot & {status:string}>(`SELECT p.id product_id,p.price,p.mode,p.commission_bps,p.owner_id,p.agreement_id,p.status
+      FROM products p JOIN cart c ON c.product_id=p.id WHERE c.user_id=$1 ORDER BY p.id FOR UPDATE OF p`,[user.id],tx);
+    if(!products.length || products.some(p=>p.status!=="available" || p.owner_id===user.id)) throw new Error("O carrinho está vazio ou contém uma peça indisponível para compra.");
+    const subtotal=products.reduce((sum,p)=>sum+p.price,0);
+    const shipping=2490;
+    const config=await commercial(tx);
+    const credits=useCredit?splitCredits(subtotal,await balances(user.id,tx),config.promoLimitBps):null;
+    const externalAmount=subtotal+shipping-(credits?credits.promo+credits.principal+credits.financial:0);
+    const order=await one<{id:string}>(`INSERT INTO orders(user_id,status,subtotal,shipping,external_amount,address,expires_at) VALUES($1,'pending',$2,$3,$4,$5,now()+make_interval(mins=>$6)) RETURNING id`,
+      [user.id,subtotal,shipping,externalAmount,JSON.stringify(address),config.reserveMinutes],tx);
+    for(const product of products) {
+      await rows("INSERT INTO order_items VALUES($1,$2,$3,$4,$5,$6,$7)",[order.id,product.product_id,product.price,product.mode,product.commission_bps,product.owner_id,product.agreement_id],tx);
+      await rows("INSERT INTO reservations(order_id,product_id) VALUES($1,$2)",[order.id,product.product_id],tx);
+      await rows("UPDATE products SET status='reserved' WHERE id=$1",[product.product_id],tx);
+    }
+    for(const [account, amount] of Object.entries(credits??{})) if(amount>0) {
+      await rows("INSERT INTO order_credits VALUES($1,$2,$3)",[order.id,account,amount],tx);
+      await transfer(tx,"reserve:"+order.id+":"+account,user.id,account,"reserved",amount,order.id);
+    }
+    await rows("DELETE FROM cart WHERE user_id=$1",[user.id],tx);
+    await audit(tx,user.id,"order",order.id,"reserved");
+    return order.id;
+  });
+}
+export async function confirmPayment(orderId:string,eventId:string,amount:number,userId?:string) {
+  if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("Sandbox desabilitado.");
+  return (await database()).transaction(async tx=>{
+    const order=await one<Order>("SELECT * FROM orders WHERE id=$1 FOR UPDATE",[orderId],tx);
+    if(!order||(userId&&order.user_id!==userId)||order.external_amount!==amount) throw new Error("Pagamento não corresponde ao pedido.");
+    const existing=await one<{order_id:string}>("SELECT order_id FROM payment_events WHERE id=$1",[eventId],tx);
+    if(existing?.order_id===orderId) return;
+    if(existing) throw new Error("Evento já associado a outro pedido.");
+    if(order.status!=="pending") {
+      if(["paid","shipped","delivered"].includes(order.status)) return;
+      throw new Error("Pedido indisponível para pagamento.");
+    }
+    if(new Date(order.expires_at).getTime()<=Date.now()) throw new Error("Reserva expirada.");
+    await rows("INSERT INTO payment_events(id,order_id) VALUES($1,$2)",[eventId,orderId],tx);
+    const items=await rows<Snapshot>("SELECT * FROM order_items WHERE order_id=$1",[orderId],tx);
+    for(const product of items) {
+      const reservation=await one("UPDATE reservations SET active=false WHERE order_id=$1 AND product_id=$2 AND active RETURNING product_id",[orderId,product.product_id],tx);
+      if(!reservation) throw new Error("Reserva indisponível.");
+      await rows("UPDATE products SET status='sold' WHERE id=$1 AND status='reserved'",[product.product_id],tx);
+      if(product.mode==="consigned"&&product.owner_id) {
+        const payout=product.price-share(product.price,product.commission_bps);
+        if(payout>0) {
+          await rows("INSERT INTO payouts(order_id,product_id,owner_id,amount) VALUES($1,$2,$3,$4)",[orderId,product.product_id,product.owner_id,payout],tx);
+          await transfer(tx,"payout:pending:"+product.product_id,product.owner_id,"company","pending",payout,orderId);
+        }
+      }
+    }
+    for(const credit of await rows<{account:string;amount:number}>("SELECT account,amount FROM order_credits WHERE order_id=$1",[orderId],tx)) {
+      await transfer(tx,"sale:"+orderId+":"+credit.account,order.user_id,"reserved","company",credit.amount,orderId);
+    }
+    await rows("UPDATE orders SET status='paid' WHERE id=$1",[orderId],tx);
+    await audit(tx,userId??null,"order",orderId,"payment.sandbox");
+  });
+}
+export async function fulfill(user:User,id:string,action:string,tracking:string) {
+  assertPermission(user,action==="release"?"finance":"ship");
+  await (await database()).transaction(async tx=>{
+    const order=await one<Order>("SELECT * FROM orders WHERE id=$1 FOR UPDATE",[id],tx);
+    if(!order) throw new Error("Pedido indisponível.");
+    if(action==="ship"&&order.status==="paid"&&/^[\w -]{4,70}$/.test(tracking)) {
+      await rows("UPDATE orders SET status='shipped',tracking=$2 WHERE id=$1",[id,tracking],tx);
+    } else if(action==="deliver"&&order.status==="shipped") {
+      await rows("UPDATE orders SET status='delivered',delivered_at=now() WHERE id=$1",[id],tx);
+    } else if(action==="release"&&order.status==="delivered") {
+      const config=await commercial(tx);
+      if(new Date(order.delivered_at).getTime()+config.releaseDays*86400000>Date.now()) throw new Error("O prazo de liberação após entrega ainda está em andamento.");
+      if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("A liberação exige conciliação do provedor.");
+      const payouts=await rows<{id:string;owner_id:string;amount:number;option:string;bonus_bps:number}>(`SELECT p.*,a.option,pr.bonus_bps FROM payouts p JOIN order_items i USING(order_id,product_id)
+        LEFT JOIN agreements a ON a.id=i.agreement_id LEFT JOIN proposals pr ON pr.id=a.proposal_id WHERE p.order_id=$1 AND p.status='pending' FOR UPDATE OF p`,[id],tx);
+      for(const payout of payouts) {
+        const credit=payout.option==="consign_credit";
+        await transfer(tx,"release:"+payout.id,payout.owner_id,"pending",credit?"principal":"financial",payout.amount,id);
+        if(credit) await transfer(tx,"release:bonus:"+payout.id,payout.owner_id,"company","promo",share(payout.amount,payout.bonus_bps),id);
+        await rows("UPDATE payouts SET status='available' WHERE id=$1",[payout.id],tx);
+      }
+    } else throw new Error("Pedido ou rastreamento incompatível com a etapa.");
+    await audit(tx,user.id,"order",id,action);
+  });
+}
+export async function reprice(actorId:string|null) {
+  return (await database()).transaction(async tx=>{
+    const items=await rows<{id:string;initial_price:number;floor:number;price:number;curve:number[];days:number}>(`SELECT id,initial_price,floor,price,curve,
+      floor(extract(epoch from (now()-published_at))/86400)::integer days FROM products WHERE status='available' ORDER BY id FOR UPDATE`,[],tx);
+    let changed=0;
+    for(const item of items) {
+      const price=calculatePrice(item.initial_price,item.floor,item.days,item.curve);
+      if(price>=item.price) continue;
+      await rows("UPDATE products SET price=$2 WHERE id=$1",[item.id,price],tx);
+      await rows("INSERT INTO price_history(product_id,prior,price,reason) VALUES($1,$2,$3,'depreciation')",[item.id,item.price,price],tx);
+      await audit(tx,actorId,"product",item.id,"repriced",{before:item.price,after:price});
+      changed++;
+    }
+    return changed;
+  });
+}
