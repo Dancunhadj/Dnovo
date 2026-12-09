@@ -7,8 +7,8 @@ try {
     try { loadEnvFile(file); } catch (error) { if (error.code !== "ENOENT") throw error; }
   }
 
-  if (process.argv.includes("--remote") && !process.env.DATABASE_URL?.trim()) {
-    throw Object.assign(new Error("DATABASE_URL ausente."), { code: "DATABASE_URL_MISSING" });
+  if (process.argv.includes("--remote") && !process.env.DATABASE_URL?.trim() && !process.env.MYSQL_HOST?.trim() && !process.env.MYSQL_URL?.trim()) {
+    throw Object.assign(new Error("DATABASE_URL ou MYSQL_HOST ausente."), { code: "DATABASE_URL_MISSING" });
   }
 
   db = await openDatabase();

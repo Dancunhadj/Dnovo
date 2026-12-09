@@ -4,7 +4,7 @@ const cache = globalThis as typeof globalThis & { dnovoDatabase?: Promise<Databa
 export function database() {
   cache.dnovoDatabase ??= (async () => {
     const db = await openDatabase();
-    if (!process.env.DATABASE_URL) await setup(db);
+    if (!process.env.DATABASE_URL && !process.env.MYSQL_HOST && !process.env.MYSQL_URL) await setup(db);
     return db;
   })().catch((error) => {
     delete cache.dnovoDatabase;

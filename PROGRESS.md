@@ -11,8 +11,13 @@
 
 - Saques sandbox com reserva de saldo financeiro, trilha de validação, aprovação, simulação de pagamento e restituição em caso de falha, cancelamento ou rejeição.
 - Liquidações com critérios configuráveis de permanência e desconto, estimativa de repasse, aprovação comercial e autorização específica do consignante para um novo piso.
+- Suporte a MySQL 8.0+ (`mysql2/promise`) em [lib/database.mjs](file:///Users/dancunha/dnovo/Dnovo/lib/database.mjs), [lib/db.ts](file:///Users/dancunha/dnovo/Dnovo/lib/db.ts), [scripts/setup.mjs](file:///Users/dancunha/dnovo/Dnovo/scripts/setup.mjs) e schema em [mysql/migrations/001_init.sql](file:///Users/dancunha/dnovo/Dnovo/mysql/migrations/001_init.sql).
 
 ## Decisões e pendências
+
+- Conexão remota ao MySQL `76.13.88.24:3306` (`u975279345_Dnovo`) validada e migration `001_init.sql` aplicada com sucesso via `npm run db:setup -- --remote`.
+- Domínio de produção: `https://dnovo.com.br` (hospedado na Hostinger, com script `npm run build:hostinger`).
+- Conexão remota ao PostgreSQL do Supabase (`aws-2-us-east-1.pooler.supabase.com:5432/postgres`) configurada em `.env.local` e todas as migrations (`supabase/migrations/001` a `006`) aplicadas com sucesso via `npm run db:setup -- --remote`.
 
 - O banco local usa PostgreSQL embarcado para execução com baixa dependência de infraestrutura. O ambiente remoto não forneceu credenciais de PostgreSQL ou Supabase. A operação comercial depende de homologação do banco remoto, do acesso privilegiado e de backups.
 - Autenticação atual é própria. Verificação de e-mail, recuperação de senha, MFA e Supabase Auth são pendências. Fotos usam armazenamento no banco, com endpoint de escopo. Supabase Storage e reordenação estão pendentes.
