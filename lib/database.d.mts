@@ -7,3 +7,4 @@ export interface Database extends Queryable {
 }
 export function openDatabase(): Promise<Database>;
 export function setup(database: Database): Promise<void>;
+export function databaseErrorCode(error: unknown): string;

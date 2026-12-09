@@ -1,5 +1,13 @@
 import { one } from "../../../lib/db";
+import { databaseErrorCode } from "../../../lib/database.mjs";
+
 export async function GET() {
-  try { await one("SELECT 1"); return Response.json({status:"ok"}); }
-  catch { return Response.json({status:"unavailable"},{status:503}); }
+  const headers = { "Cache-Control": "no-store" };
+  try {
+    await one("SELECT 1 FROM products LIMIT 1");
+    return Response.json({ status: "ok" }, { headers });
+  } catch (error) {
+    console.error("[dnovo:health] Banco indisponível.", { code: databaseErrorCode(error) });
+    return Response.json({ status: "unavailable" }, { status: 503, headers });
+  }
 }

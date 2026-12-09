@@ -1,5 +1,22 @@
 import { loadEnvFile } from "node:process";
-import { openDatabase, setup } from "../lib/database.mjs";
-try { loadEnvFile(".env.local"); } catch (error) { if (error.code !== "ENOENT") throw error; }
-const db = await openDatabase();
-try { await setup(db); console.log("Banco preparado."); } finally { await db.close(); }
+import { databaseErrorCode, openDatabase, setup } from "../lib/database.mjs";
+
+let db;
+try {
+  for (const file of [".env.local", ".env"]) {
+    try { loadEnvFile(file); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  }
+
+  if (process.argv.includes("--remote") && !process.env.DATABASE_URL?.trim()) {
+    throw Object.assign(new Error("DATABASE_URL ausente."), { code: "DATABASE_URL_MISSING" });
+  }
+
+  db = await openDatabase();
+  await setup(db);
+  console.log("Banco preparado.");
+} catch (error) {
+  console.error("[dnovo:db:setup] Falha ao preparar o banco.", { code: databaseErrorCode(error) });
+  process.exitCode = 1;
+} finally {
+  await db?.close();
+}

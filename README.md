@@ -46,3 +46,11 @@ O Playwright usa um banco separado em `.data/playwright`. Para utilizar um Chrom
 5. Configure o agendador para chamar `POST /api/precificacao` diariamente com `Authorization: Bearer <DNOVO_JOB_SECRET>`.
 
 O checkout comercial ficará indisponível até a integração de um provedor real. Consulte o [progresso](PROGRESS.md) e a [documentação técnica](docs/arquitetura.md).
+
+### Hostinger com Supabase
+
+No hPanel, configure `DATABASE_URL` com a URI do **Session pooler** da aba **Connect** do Supabase. Use o usuário, host, porta e senha do banco indicados no painel. Defina `DNOVO_SITE_URL=https://dnovo.com.br`, `DNOVO_DEMO=0` e `DNOVO_PAYMENT_SANDBOX=0`.
+
+Se o hPanel permitir editar o comando de build, use `npm run build:hostinger`. Esse comando aplica as migrações versionadas ao PostgreSQL antes de compilar e falha se a URL do banco estiver ausente. Alternativamente, execute `npm run db:setup -- --remote` em um ambiente com a variável de produção e use o comando de build padrão na Hostinger.
+
+Após republicar, consulte `/api/health`. Um `200` confirma acesso à tabela de produtos. Se retornar `503`, procure `[dnovo:health]` ou `[dnovo:db:setup]` nos logs da Hostinger. Os diagnósticos mostram códigos de falha sem a senha ou a URL de conexão.

@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
-    "db:setup": "node scripts/setup.mjs"
+    "db:setup": "node scripts/setup.mjs",
+    "build:hostinger": "node scripts/setup.mjs --remote && next build"
   },
   "keywords": [],
   "author": "",
