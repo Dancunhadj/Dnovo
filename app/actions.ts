@@ -7,6 +7,8 @@ import { database, one, rows } from "../lib/db";
 import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
 import { confirmPayment, fulfill, reprice, reserve, type Order } from "../lib/shop";
 import { categories, conditions, share } from "../domain/rules";
+import { sendMail } from "../lib/mailer";
+import { parseBrlToCents } from "../lib/money";
 import { createHash, randomUUID } from "node:crypto";
 
 const text = (min=1,max=200) => z.string().trim().min(min).max(max);
@@ -39,6 +41,16 @@ export async function authenticate(form:FormData) {
       const account=await one<{id:string}>("INSERT INTO users(email,name,password) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id",[email,name,await hashPassword(password)]);
       if(!account) throw new Error("Não foi possível criar a conta com este e-mail.");
       id=account.id;
+      void sendMail({
+        to: email,
+        subject: "Bem-vindo(a) ao D Novo",
+        text: `Olá, ${name}! Sua conta no D Novo foi criada com sucesso.`,
+      });
+      void sendMail({
+        to: "site@dnovo.com.br",
+        subject: "Novo usuário cadastrado — D Novo",
+        text: `Novo cadastro realizado: ${name} (${email}).`,
+      });
     } else {
       const account=await one<User & {password:string}>("SELECT * FROM users WHERE email=$1",[email]);
       if(!await verifyPassword(password,account?.password)) throw new Error("E-mail ou senha inválidos.");
@@ -75,6 +87,11 @@ export async function submitPiece(form:FormData) {
       await audit(tx,actor.id,"submission",item.id,"submitted");
       return item.id;
     });
+    void sendMail({
+      to: "site@dnovo.com.br",
+      subject: `Nova peça cadastrada: ${fields.name}`,
+      text: `Peça "${fields.name}" (${fields.category}, ${fields.brand}) cadastrada por ${actor.name} (${actor.email}).`,
+    });
   } catch(error) { result("/cadastrar-peca","erro",fail(error)); }
   redirect("/pecas/"+id);
 }
@@ -82,6 +99,9 @@ export async function pieceAction(form:FormData) {
   const path=safeRoute(String(form.get("back")??"/conta"));
   try {
     const values=Object.fromEntries([...form.entries()].filter((entry):entry is [string,string]=>typeof entry[1]==="string"));
+    for (const key of ["resale", "floor", "direct"] as const) {
+      if (key in values) values[key] = String(parseBrlToCents(values[key]));
+    }
     await advance(await user(),uuid.parse(values.id),values.action,values);
   } catch(error) { result(path,"erro",fail(error)); }
   result(path,"ok","Etapa registrada.");
@@ -135,7 +155,7 @@ export async function subscribe(form:FormData) {
 export async function walletAction(form:FormData) {
   try {
     const actor=await user();
-    const amount=z.coerce.number().int().min(100).max(100000000).parse(form.get("amount"));
+    const amount=z.number().int().min(100).max(100000000).parse(parseBrlToCents(form.get("amount")));
     await (await database()).transaction(async tx=>{
       await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE",[actor.id],tx);
       if(((await balances(actor.id,tx)).financial??0)<amount) throw new Error("Saldo financeiro insuficiente.");
@@ -206,7 +226,7 @@ export async function withdrawalRequest(form: FormData) {
   try {
     const actor = await user();
     const requestKey = uuid.parse(form.get("requestKey"));
-    const amount = z.coerce.number().int().min(100).max(100000000).parse(form.get("amount"));
+    const amount = z.number().int().min(100).max(100000000).parse(parseBrlToCents(form.get("amount")));
     const { requestWithdrawal } = await import("../lib/withdrawals");
     await requestWithdrawal(actor, amount, requestKey);
   } catch (error) { result("/saques", "erro", fail(error)); }
@@ -230,7 +250,7 @@ export async function clearanceRequest(form: FormData) {
   try {
     const actor = await user();
     const product = uuid.parse(form.get("product"));
-    const amount = z.coerce.number().int().min(1).max(100000000).parse(form.get("amount"));
+    const amount = z.number().int().min(1).max(100000000).parse(parseBrlToCents(form.get("amount")));
     const { proposeClearance } = await import("../lib/clearances");
     await proposeClearance(actor, product, amount, text(4, 500).parse(form.get("reason")));
   } catch (error) { result("/admin/liquidacoes", "erro", fail(error)); }

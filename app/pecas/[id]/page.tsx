@@ -5,6 +5,7 @@ import { currentUser, permitted } from "../../../lib/auth";
 import { one, rows } from "../../../lib/db";
 import { latestProposal, type Submission } from "../../../lib/workflow";
 import { brl, date, options, share, statusNames } from "../../../domain/rules";
+import { formatBrlInput } from "../../../lib/money";
 import { pieceAction } from "../../actions";
 import { Notice, PageTitle, PieceImage, Status, TextLink } from "../../ui";
 export const dynamic="force-dynamic";
@@ -37,9 +38,9 @@ export default async function Piece({params,searchParams}:{params:Promise<{id:st
         {owner&&proposalActive&&<form className="stack" action={pieceAction}>{hidden("respond")}<input type="hidden" name="proposal" value={proposal.id}/><label>Modalidade<select name="option">{Object.entries(options).map(([key,label])=><option value={key} key={key}>{label}</option>)}<option value="declined">Recusar proposta</option></select></label><label><input type="checkbox" name="terms"/>Aceito os <Link href="/termos">termos {proposal.terms_version}</Link> ao escolher uma modalidade.</label><button className="button primary">Registrar escolha</button></form>}
       </section>}
       {permitted(actor,"review")&&["SUBMITTED","PROPOSAL_SENT","REVISION_REQUIRED","REVISION_SENT"].includes(item.status)&&<form action={pieceAction} className="panel stack">{hidden("propose")}<h3>Emitir proposta verificada</h3>
-        <label>Revenda estimada em centavos<input type="number" name="resale" required min={1} defaultValue={proposal?.resale}/></label>
-        <label>Preço mínimo em centavos<input type="number" name="floor" required min={1} defaultValue={proposal?.floor}/></label>
-        <label>Compra direta em centavos<input type="number" name="direct" required min={1} defaultValue={proposal?.direct}/></label>
+        <label>Revenda estimada (R$)<input name="resale" type="text" inputMode="decimal" placeholder="1.234,56" required defaultValue={formatBrlInput(proposal?.resale)}/></label>
+        <label>Preço mínimo (R$)<input name="floor" type="text" inputMode="decimal" placeholder="800,00" required defaultValue={formatBrlInput(proposal?.floor)}/></label>
+        <label>Compra direta (R$)<input name="direct" type="text" inputMode="decimal" placeholder="450,00" required defaultValue={formatBrlInput(proposal?.direct)}/></label>
         <label>Condições e observações<textarea name="note" maxLength={1000}/></label><button className="button primary">Aprovar e enviar proposta</button></form>}
       {owner&&item.status==="PROPOSAL_ACCEPTED"&&<form action={pieceAction} className="panel stack">{hidden("dispatch")}<h3>Registrar envio</h3><p>Identifique a embalagem com o código {id}. O frete de entrada é pago pelo proprietário.</p><p>{brand?.value.inboundAddress||"Endereço de recebimento pendente de configuração. Use dados fictícios no sandbox."}</p><label>Código de rastreamento<input name="tracking" required/></label><button className="button primary">Registrar rastreamento</button><TextLink href="/envios">Enviar várias peças juntas</TextLink></form>}
       {permitted(actor,"receive")&&item.status==="IN_TRANSIT"&&<form action={pieceAction} className="panel">{hidden("receive")}<button className="button primary">Confirmar recebimento físico</button></form>}

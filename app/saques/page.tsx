@@ -32,7 +32,7 @@ export default async function Withdrawals({ searchParams }: { searchParams: Prom
       <h3>Solicitar saque</h3>
       <p>O valor fica reservado enquanto a equipe analisa o pedido. Os pagamentos desta área são simulados.</p>
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      <label>Valor em centavos<input name="amount" type="number" min={100} max={Math.min(available, 100000000)} required disabled={available < 100} /></label>
+      <label>Valor (R$)<input name="amount" type="text" inputMode="decimal" placeholder="100,00" required disabled={available < 100} /></label>
       <button className="button primary" disabled={available < 100}>Solicitar saque</button>
     </form>}
     <WithdrawalList items={requests} />

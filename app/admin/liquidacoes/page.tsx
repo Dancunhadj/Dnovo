@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { currentUser, permitted } from "../../../lib/auth";
 import { rows } from "../../../lib/db";
+import { formatBrlInput } from "../../../lib/money";
 import { commercial } from "../../../lib/workflow";
 import type { Clearance } from "../../../lib/clearances";
 import { brl, share } from "../../../domain/rules";
@@ -37,7 +38,7 @@ export default async function AdminClearances({ searchParams }: { searchParams: 
       <form action={clearanceRequest} className="panel stack" key={item.id}>
         <input type="hidden" name="product" value={item.id} />
         <h3>{item.name}</h3><p>Preço atual {brl(item.price)} · Piso {brl(item.floor)}</p>
-        <label>Preço sugerido em centavos<input name="amount" type="number" min={1} max={item.price - 1} defaultValue={suggested < item.price ? suggested : undefined} required /></label>
+        <label>Preço sugerido (R$)<input name="amount" type="text" inputMode="decimal" placeholder="199,90" defaultValue={suggested < item.price ? formatBrlInput(suggested) : undefined} required /></label>
         <label>Justificativa<input name="reason" defaultValue={`Peça disponível há pelo menos ${config.clearanceDays} dias.`} required minLength={4} maxLength={500} /></label>
         <button className="button">Registrar sugestão</button>
       </form>
