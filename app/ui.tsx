@@ -20,10 +20,12 @@ export function PieceImage({src,name,priority=false}:{src?:string|null;name:stri
   return src?<Image src={src} alt={name} fill sizes="(max-width: 650px) 50vw, 33vw" priority={priority} unoptimized={src.startsWith("/api/")}/>:<div className="placeholder"><PackageOpen size={29}/><span>Sem fotografia</span></div>;
 }
 export function ProductCard({item,back="/comprar",saved=false}:{item:Product;back?:string;saved?:boolean}) {
+  const badge = item.status === "available" ? item.condition : (statusNames[item.status] ?? item.status);
   return <article className="product-card"><div className="product-photo"><Link href={"/produto/"+item.slug} aria-label={item.name}><PieceImage src={item.image} name={item.name}/></Link>
-    {!item.demo&&item.status!=="available"&&<span className="product-badge">{statusNames[item.status]}</span>}
+    {badge&&<span className="product-badge">{badge}</span>}
     <form action={productAction} className="heart"><input type="hidden" name="id" value={item.id}/><input type="hidden" name="back" value={back}/><button name="action" value={saved?"unfavorite":"favorite"} aria-label={saved?"Remover dos favoritos":"Adicionar aos favoritos"}><Heart size={17} fill={saved?"currentColor":"none"}/></button></form>
-  </div><Link className="product-info" href={"/produto/"+item.slug}><p>{item.name}</p><small>{item.condition} · {item.size}</small><div className="price">{brl(item.price)} {item.initial_price>item.price&&<s>{brl(item.initial_price)}</s>}</div></Link></article>;
+  </div><Link className="product-info" href={"/produto/"+item.slug}><span className="product-brand">{item.brand}</span><p>{item.name}</p><small>{item.condition} · {item.size}</small><div className="price">{brl(item.price)} {item.initial_price>item.price&&<s>{brl(item.initial_price)}</s>}</div></Link></article>;
 }
 export function TextLink({href,children}:{href:string;children:ReactNode}) { return <Link className="text-link" href={href}>{children}<ArrowRight size={15}/></Link>; }
-export function Status({value}:{value:string}) { return <span className="status">{statusNames[value]??value}</span>; }
+const statusTone:Record<string,string> = {approved:"status-approved",rejected:"status-rejected",divergence:"status-divergence"};
+export function Status({value}:{value:string}) { return <span className={statusTone[value] ? `status ${statusTone[value]}` : "status"}>{statusNames[value]??value}</span>; }

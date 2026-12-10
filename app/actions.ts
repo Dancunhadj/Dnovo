@@ -1,11 +1,11 @@
 "use server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import sharp from "sharp";
+import { processUploadedPhotos } from "../lib/images";
 import { currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
 import { database, one, rows } from "../lib/db";
 import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
-import { confirmPayment, fulfill, reprice, reserve, type Order } from "../lib/shop";
+import { confirmPayment, fulfill, initiateMercadoPagoCheckout, reprice, reserve, type Order } from "../lib/shop";
 import { categories, conditions, share } from "../domain/rules";
 import { sendMail } from "../lib/mailer";
 import { parseBrlToCents } from "../lib/money";
@@ -68,18 +68,7 @@ export async function submitPiece(form:FormData) {
     const actor=await user();
     const fields=z.object({name:text(2),category:z.enum(categories),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
     const images=form.getAll("photos").filter((p):p is File=>p instanceof File&&p.size>0);
-    if(images.length<1||images.length>6||images.some(p=>p.size>2_000_000)) throw new Error("Envie de 1 a 6 imagens, de até 2 MB cada.");
-    const buffers=await Promise.all(images.map(async photo=>{
-      const data=Buffer.from(await photo.arrayBuffer());
-      try {
-        const pipeline=sharp(data,{limitInputPixels:25000000,failOn:"error"});
-        const {format,pages}=await pipeline.metadata();
-        if(!format||!["jpeg","png","webp"].includes(format)||(pages??1)>1) throw new Error("Formato de imagem inválido.");
-        return {data:await pipeline.autoOrient().resize(1600,1600,{fit:"inside",withoutEnlargement:true}).webp({quality:85}).toBuffer(),mime:"image/webp"};
-      } catch {
-        throw new Error("Use fotografias estáticas JPEG, PNG ou WebP válidas, de até 25 megapixels.");
-      }
-    }));
+    const buffers=await processUploadedPhotos(images,{min:1,max:6});
     id=await (await database()).transaction(async tx=>{
       const item=await one<{id:string}>(`INSERT INTO submissions(owner_id,name,category,brand,size,color,material,condition,description,details)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,[actor.id,fields.name,fields.category,fields.brand,fields.size,fields.color,fields.material,fields.condition,fields.description,JSON.stringify(Object.fromEntries(["subcategory","usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)])))],tx);
@@ -102,7 +91,20 @@ export async function pieceAction(form:FormData) {
     for (const key of ["resale", "floor", "direct"] as const) {
       if (key in values) values[key] = String(parseBrlToCents(values[key]));
     }
-    await advance(await user(),uuid.parse(values.id),values.action,values);
+    if ("suggested_resale" in values) {
+      if (values.suggested_resale.trim()) {
+        values.suggested_resale = String(parseBrlToCents(values.suggested_resale));
+      } else if (values.action === "inspect" && values.result === "divergence") {
+        values.suggested_resale = "0";
+      }
+    }
+    const inspectionPhotos = values.action === "inspect"
+      ? await processUploadedPhotos(
+          form.getAll("photos").filter((p): p is File => p instanceof File && p.size > 0),
+          { min: 0, max: 6 },
+        )
+      : [];
+    await advance(await user(),uuid.parse(values.id),values.action,values,inspectionPhotos);
   } catch(error) { result(path,"erro",fail(error)); }
   result(path,"ok","Etapa registrada.");
 }
@@ -135,16 +137,24 @@ export async function checkout(form:FormData) {
 }
 export async function orderAction(form:FormData) {
   const path=safeRoute(String(form.get("back")??"/conta"));
+  let redirectUrl:string|null=null;
   try {
     const actor=await user();
     const id=uuid.parse(form.get("id"));
-    const action=z.enum(["pay","ship","deliver","release"]).parse(form.get("action"));
+    const action=z.enum(["pay","pay_mp","pay_credits","ship","deliver","release"]).parse(form.get("action"));
     if(action==="pay") {
       const order=await one<Order>("SELECT external_amount FROM orders WHERE id=$1 AND user_id=$2",[id,actor.id]);
       if(!order) throw new Error("Pedido indisponível.");
       await confirmPayment(id,"browser-sandbox:"+id,order.external_amount,actor.id);
+    } else if(action==="pay_credits") {
+      const order=await one<Order>("SELECT external_amount FROM orders WHERE id=$1 AND user_id=$2",[id,actor.id]);
+      if(!order||order.external_amount!==0) throw new Error("Este pedido exige pagamento complementar.");
+      await confirmPayment(id,"credits:"+id,0,actor.id,{provider:"credits"});
+    } else if(action==="pay_mp") {
+      redirectUrl=await initiateMercadoPagoCheckout(actor,id);
     } else await fulfill(actor,id,action,String(form.get("tracking")??""));
   } catch(error) { result(path,"erro",fail(error)); }
+  if(redirectUrl) redirect(redirectUrl);
   result(path,"ok","Pedido atualizado.");
 }
 export async function subscribe(form:FormData) {

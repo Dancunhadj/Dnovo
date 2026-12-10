@@ -5,6 +5,7 @@ import { one, rows } from "../../lib/db";
 import { balances, type Submission } from "../../lib/workflow";
 import { brl, categories, conditions, date } from "../../domain/rules";
 import type { Order, Product } from "../../lib/shop";
+import { isMercadoPagoConfigured, isPaymentEnabled } from "../../lib/payments/mercadopago";
 import { authenticate, checkout, logout, productAction, runPrices, submitPiece, walletAction } from "../actions";
 import { Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } from "../ui";
 import { Upload } from "../upload";
@@ -59,14 +60,15 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     const saved=page==="favoritos";
     const products=await rows<Product>(`SELECT p.* FROM products p JOIN ${saved?"favorites":"cart"} c ON p.id=c.product_id WHERE c.user_id=$1 ORDER BY p.name`,[actor.id]);
     const subtotal=products.reduce((sum,p)=>sum+p.price,0);
-    const sandbox=process.env.DNOVO_PAYMENT_SANDBOX==="1";
+    const mpActive=isMercadoPagoConfigured();
+    const paymentEnabled=isPaymentEnabled();
     return <div className="wrap page"><PageTitle title={saved?"Favoritos":page==="checkout"?"Finalizar pedido":"Carrinho"}/><Notice query={query}/>
       {!products.length?<><Empty>{saved?"Você ainda não favoritou peças.":"Seu carrinho está vazio."}</Empty><TextLink href="/comprar">Explorar o acervo</TextLink></>:saved?<div className="product-grid">{products.map(item=><ProductCard item={item} key={item.id} saved back="/favoritos"/>)}</div>:
       <div className="split">
         <section className="panel"><h3>Peças selecionadas</h3>{products.map(p=><div className="row" key={p.id}><div className="thumb"><PieceImage src={p.image} name={p.name}/></div><div className="grow"><Link href={"/produto/"+p.slug}>{p.name}</Link><br/><small>{brl(p.price)}</small>{p.status!=="available"&&<Status value={p.status}/>}</div>{page==="carrinho"&&<form action={productAction}><input type="hidden" name="id" value={p.id}/><input type="hidden" name="back" value="/carrinho"/><button className="button" name="action" value="remove">Remover</button></form>}</div>)}
-        <div className="row"><span>Subtotal</span><strong>{brl(subtotal)}</strong></div>{sandbox&&<div className="row"><span>Frete demonstrativo</span><strong>{brl(2490)}</strong></div>}
+        <div className="row"><span>Subtotal</span><strong>{brl(subtotal)}</strong></div>{paymentEnabled&&<div className="row"><span>{mpActive?"Frete fixo":"Frete demonstrativo"}</span><strong>{brl(2490)}</strong></div>}
         {page==="carrinho"&&<Link className="button primary" href="/checkout">Continuar para checkout</Link>}</section>
-        {page==="checkout"&&(sandbox?<form action={checkout} className="panel fields"><h3 className="span-2">Entrega</h3><label>Destinatário<input name="recipient" autoComplete="name" required/></label><label>CEP<input name="postal" autoComplete="postal-code" required pattern="[0-9]{5}-?[0-9]{3}"/></label><label className="span-2">Endereço completo<input name="street" autoComplete="street-address" required/></label><label>Cidade<input name="city" autoComplete="address-level2" required/></label><label>UF<input name="region" autoComplete="address-level1" required minLength={2} maxLength={2}/></label><label className="span-2"><input type="checkbox" name="credits"/>Aplicar saldo e créditos elegíveis</label><label className="span-2"><input type="checkbox" name="terms" required/>Aceito os <Link href="/termos">termos sandbox-v1</Link></label><p className="span-2 muted">Pagamento Pix simulado. Nenhuma cobrança real será efetuada.</p><button className="button primary span-2">Reservar e revisar pagamento</button></form>:<Empty>Checkout indisponível até a ativação do provedor.</Empty>)}
+        {page==="checkout"&&(paymentEnabled?<form action={checkout} className="panel fields"><h3 className="span-2">Entrega</h3><label>Destinatário<input name="recipient" autoComplete="name" required/></label><label>CEP<input name="postal" autoComplete="postal-code" required pattern="[0-9]{5}-?[0-9]{3}"/></label><label className="span-2">Endereço completo<input name="street" autoComplete="street-address" required/></label><label>Cidade<input name="city" autoComplete="address-level2" required/></label><label>UF<input name="region" autoComplete="address-level1" required minLength={2} maxLength={2}/></label><label className="span-2"><input type="checkbox" name="credits"/>Aplicar saldo e créditos elegíveis</label><label className="span-2"><input type="checkbox" name="terms" required/>Aceito os <Link href="/termos">{mpActive?"termos de compra":"termos sandbox-v1"}</Link></label><p className="span-2 muted">{mpActive?"Pagamento seguro via Mercado Pago (Pix ou Cartão de crédito).":"Pagamento Pix simulado. Nenhuma cobrança real será efetuada."}</p><button className="button primary span-2">Reservar e revisar pagamento</button></form>:<Empty>Checkout indisponível até a ativação do provedor.</Empty>)}
       </div>}</div>;
   }
   if(page==="carteira") {

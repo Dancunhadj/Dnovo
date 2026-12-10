@@ -2,10 +2,11 @@ import { assertPermission,type User } from "./auth";
 import { database,one,rows } from "./db";
 import type { Order } from "./shop";
 import { audit,transfer } from "./workflow";
+import { isPaymentEnabled,refundMercadoPagoPayment } from "./payments/mercadopago";
 
 export type BuyerReturn = {order_id:string;original_order_status:string;reason:string;tracking:string|null;inspection:string|null;status:string};
 export async function advanceReturn(actor:User,orderId:string,action:string,value:string) {
-  if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("Fluxo de devolução disponível no ambiente sandbox.");
+  if(!isPaymentEnabled()) throw new Error("Fluxo de devolução indisponível.");
   await (await database()).transaction(async tx=>{
     const order=await one<Order>("SELECT * FROM orders WHERE id=$1 FOR UPDATE",[orderId],tx);
     if(!order) throw new Error("Pedido indisponível.");
@@ -32,7 +33,12 @@ export async function advanceReturn(actor:User,orderId:string,action:string,valu
         await transfer(tx,"refund:payout:"+payout.id,payout.owner_id,"pending","company",payout.amount,orderId);
         await rows("UPDATE payouts SET status='reversed' WHERE id=$1",[payout.id],tx);
       }
-      await rows("INSERT INTO refunds(order_id,external_amount,provider) VALUES($1,$2,'sandbox')",[orderId,order.external_amount],tx);
+      const refundProvider=order.external_amount===0?"credits":order.payment_provider==="mercadopago"?"mercadopago":"sandbox";
+      if(refundProvider==="mercadopago") {
+        if(!order.provider_payment_id) throw new Error("Pagamento externo não localizado para reembolso.");
+        await refundMercadoPagoPayment(order.provider_payment_id,"refund-"+orderId);
+      }
+      await rows("INSERT INTO refunds(order_id,external_amount,provider) VALUES($1,$2,$3)",[orderId,order.external_amount,refundProvider],tx);
       // A peça fica fora do catálogo até a nova conferência operacional.
       await rows("UPDATE products SET status='withdrawn' WHERE status='sold' AND id IN (SELECT product_id FROM order_items WHERE order_id=$1)",[orderId],tx);
       await rows("UPDATE buyer_returns SET status='refunded' WHERE order_id=$1",[orderId],tx);

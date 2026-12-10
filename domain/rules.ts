@@ -1,10 +1,10 @@
 export const categories = ["Roupas", "Bolsas", "Calçados", "Acessórios"] as const;
 export const conditions = ["Novo com etiqueta","Novo sem etiqueta","Excelente","Muito bom","Bom"] as const;
 export const options = {
-  direct_cash: "Compra direta em dinheiro",
-  direct_credit: "Compra direta em crédito",
-  consign_cash: "Consignação em dinheiro",
-  consign_credit: "Consignação em crédito",
+  direct_cash: "OPÇÃO A — Compra direta em dinheiro",
+  direct_credit: "OPÇÃO B — Compra direta em crédito",
+  consign_cash: "OPÇÃO C — Consignação em dinheiro",
+  consign_credit: "OPÇÃO D — Consignação em crédito",
 };
 export type Option = keyof typeof options;
 export const statusNames: Record<string,string> = {
@@ -15,7 +15,7 @@ export const statusNames: Record<string,string> = {
   pending:"Aguardando pagamento", paid:"Pago", shipped:"Enviado", delivered:"Entregue", cancelled:"Cancelado", return_requested:"Devolução solicitada", refunded:"Reembolsado",
   requested:"Solicitação registrada", in_transit:"Em trânsito", inspected:"Conferência registrada", reversed:"Estornado",
   available:"Disponível", reserved:"Reservada", sold:"Vendida", withdrawn:"Retirada",
-  approved:"Inspeção aprovada", divergence:"Divergência registrada", blocked:"Bloqueada",
+  approved:"Aprovado", rejected:"Rejeitado", divergence:"Revisar proposta", blocked:"Bloqueada",
   submitted:"Cadastro realizado", proposed:"Proposta emitida", accepted:"Proposta aceita",
   declined:"Proposta recusada", dispatch:"Envio registrado", receive:"Recebimento confirmado",
   inspect:"Inspeção registrada", published:"Peça publicada",
@@ -23,7 +23,7 @@ export const statusNames: Record<string,string> = {
 export const transitions: Record<string, readonly string[]> = {
   SUBMITTED:["PROPOSAL_SENT"], PROPOSAL_SENT:["PROPOSAL_SENT","PROPOSAL_ACCEPTED","RETURNED"],
   PROPOSAL_ACCEPTED:["IN_TRANSIT"], IN_TRANSIT:["RECEIVED"],
-  RECEIVED:["CONFIRMED","REVISION_REQUIRED","BLOCKED"], REVISION_REQUIRED:["REVISION_SENT"],
+  RECEIVED:["CONFIRMED","REVISION_REQUIRED","RETURN_PENDING","BLOCKED"], REVISION_REQUIRED:["REVISION_SENT"],
   REVISION_SENT:["REVISION_SENT","CONFIRMED","RETURN_PENDING"], CONFIRMED:["PUBLISHED"], PUBLISHED:["RETURN_PENDING"], RETURN_PENDING:["RETURNED"],
 };
 export function validateTransition(from: string, to: string) {

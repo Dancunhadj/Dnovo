@@ -6,6 +6,7 @@ import { one, rows } from "../../../lib/db";
 import type { Order } from "../../../lib/shop";
 import { brl, date } from "../../../domain/rules";
 import type { BuyerReturn } from "../../../lib/returns";
+import { isMercadoPagoConfigured, isMercadoPagoSandboxToken, isPaymentEnabled } from "../../../lib/payments/mercadopago";
 import { buyerReturn,orderAction } from "../../actions";
 import { Notice, PageTitle, Status, TextLink } from "../../ui";
 export const dynamic="force-dynamic";
@@ -23,6 +24,10 @@ export default async function OrderPage({params,searchParams}:{params:Promise<{i
   const hidden=(action:string)=><><input type="hidden" name="id" value={id}/><input type="hidden" name="back" value={"/pedidos/"+id}/><input type="hidden" name="action" value={action}/></>;
   const returned=await one<BuyerReturn>("SELECT * FROM buyer_returns WHERE order_id=$1",[id]);
   const expired=order.status==="pending"&&order.expired;
+  const mpConfigured=isMercadoPagoConfigured();
+  const mpSandbox=isMercadoPagoSandboxToken();
+  const sandbox=process.env.DNOVO_PAYMENT_SANDBOX==="1";
+  const paymentEnabled=isPaymentEnabled();
   return <div className="wrap page"><TextLink href={owner?"/conta":"/admin"}>{owner?"Minha conta":"Painel administrativo"}</TextLink><PageTitle kicker="PEDIDOS" title={"Pedido #"+id.slice(0,8)}><p>Criado em {date(order.created_at)}</p></PageTitle><Notice query={query}/>
     <div className="split"><section className="panel"><Status value={order.status}/>{order.tracking&&<p>Rastreamento: {order.tracking}</p>}
       {items.map(item=><div className="row" key={item.slug}><Link href={"/produto/"+item.slug}>{item.name}</Link><strong>{brl(item.price)}</strong></div>)}
@@ -30,19 +35,22 @@ export default async function OrderPage({params,searchParams}:{params:Promise<{i
       {credits.map(c=><div className="row" key={c.account}><span>{{financial:"Saldo financeiro",principal:"Crédito convertido",promo:"Bônus promocional"}[c.account]}</span><strong>−{brl(c.amount)}</strong></div>)}
       <div className="row"><span>Total do pagamento</span><strong>{brl(order.external_amount)}</strong></div>
     </section><div>
-      {owner&&order.status==="pending"&&process.env.DNOVO_PAYMENT_SANDBOX==="1"&&<form action={orderAction} className="panel stack">{hidden("pay")}<h3>Pagamento sandbox</h3><p>Nenhuma cobrança real será efetuada.</p>{expired?<p role="alert">A reserva expirou.</p>:<button className="button primary">Simular pagamento Pix</button>}</form>}
+      {owner&&order.status==="pending"&&(expired?<section className="panel"><p role="alert">A reserva expirou.</p></section>:order.external_amount===0?<form action={orderAction} className="panel stack">{hidden("pay_credits")}<h3>Pagamento com créditos</h3><p>O valor total deste pedido está coberto pelo seu saldo e créditos.</p><button className="button primary">Confirmar pedido com saldo/créditos</button></form>:<div className="stack">
+        {mpConfigured&&<form action={orderAction} className="panel stack">{hidden("pay_mp")}<h3>Pagamento via Mercado Pago {mpSandbox&&<Status value="Teste (Sandbox)"/>}</h3><p>Pague com Pix ou Cartão de crédito no ambiente seguro do Mercado Pago.</p><button className="button primary">Pagar com Mercado Pago</button></form>}
+        {sandbox&&<form action={orderAction} className="panel stack">{hidden("pay")}<h3>Pagamento sandbox</h3><p>Nenhuma cobrança real será efetuada.</p><button className={mpConfigured?"button":"button primary"}>Simular pagamento Pix</button></form>}
+      </div>)}
       {permitted(actor,"ship")&&order.status==="paid"&&<form action={orderAction} className="panel stack">{hidden("ship")}<label>Rastreamento do pedido<input name="tracking" required/></label><button className="button primary">Registrar expedição</button></form>}
       {permitted(actor,"ship")&&order.status==="shipped"&&<form action={orderAction} className="panel">{hidden("deliver")}<button className="button primary">Confirmar entrega</button></form>}
       {payouts.length>0&&<section className="panel"><h3>Repasses consignados</h3>{payouts.map(p=><div className="row" key={p.id}><Status value={p.status}/><strong>{brl(p.amount)}</strong></div>)}
         {order.status==="delivered"&&payouts.some(p=>p.status==="pending")&&<form action={orderAction}>{hidden("release")}<button className="button primary">Validar liberação de repasses</button></form>}</section>}
-      {process.env.DNOVO_PAYMENT_SANDBOX==="1"&&owner&&!returned&&["paid","shipped","delivered"].includes(order.status)&&<form className="panel stack" action={buyerReturn}>
-        {hidden("request")}<h3>{order.status==="paid"?"Solicitar cancelamento":"Solicitar devolução"}</h3><p>Solicitação para o pedido inteiro no sandbox.</p><label>Motivo<textarea name="value" minLength={4} maxLength={1000} required/></label><button className="button">Registrar solicitação</button>
+      {paymentEnabled&&owner&&!returned&&["paid","shipped","delivered"].includes(order.status)&&<form className="panel stack" action={buyerReturn}>
+        {hidden("request")}<h3>{order.status==="paid"?"Solicitar cancelamento":"Solicitar devolução"}</h3><p>Solicitação para o pedido inteiro.</p><label>Motivo<textarea name="value" minLength={4} maxLength={1000} required/></label><button className="button">Registrar solicitação</button>
       </form>}
       {returned&&<section className="panel stack"><h3>Devolução ou cancelamento</h3><Status value={returned.status}/><p>{returned.reason}</p>{returned.tracking&&<p>Rastreamento de retorno: {returned.tracking}</p>}
-        {returned.status==="refunded"&&<p>Pagamento reembolsado em sandbox. Créditos restituídos conforme a origem.</p>}
+        {returned.status==="refunded"&&<p>{order.payment_provider==="mercadopago"?"Pagamento reembolsado via Mercado Pago. Créditos restituídos conforme a origem.":"Pagamento reembolsado em sandbox. Créditos restituídos conforme a origem."}</p>}
         {owner&&returned.status==="requested"&&returned.original_order_status!=="paid"&&<form className="stack" action={buyerReturn}>{hidden("tracking")}<label>Rastreamento de retorno<input name="value" required minLength={4} maxLength={70}/></label><button className="button">Registrar postagem de retorno</button></form>}
         {permitted(actor,"inspect")&&(returned.status==="in_transit"||(returned.status==="requested"&&returned.original_order_status==="paid"))&&<form className="stack" action={buyerReturn}>{hidden("inspect")}<label>Conferência do retorno<textarea name="value" required minLength={4} maxLength={1000}/></label><button className="button">Registrar conferência</button></form>}
-        {permitted(actor,"finance")&&returned.status==="inspected"&&<form action={buyerReturn}>{hidden("refund")}<button className="button primary">Confirmar reembolso sandbox</button></form>}
+        {permitted(actor,"finance")&&returned.status==="inspected"&&<form action={buyerReturn}>{hidden("refund")}<button className="button primary">{order.payment_provider==="mercadopago"?"Confirmar reembolso":"Confirmar reembolso sandbox"}</button></form>}
       </section>}
     </div></div>
   </div>;

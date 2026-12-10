@@ -143,6 +143,32 @@ describe("aceites e regras preservadas",()=>{
   expect(await one("SELECT status FROM submissions WHERE id=$1",[id])).toEqual({status:"RETURN_PENDING"});
   expect(await rows("SELECT id FROM agreements WHERE submission_id=$1",[id])).toEqual([]);
  });
+ it("rejeita na inspeção, anexa foto da inspeção e encaminha devolução",async()=>{
+  const id=await newPiece();
+  await rows("INSERT INTO photos(submission_id,mime,data,position) VALUES($1,'image/webp',decode('00','hex'),0)",[id]);
+  await receive(id,"consign_cash");
+  await advance(admin,id,"inspect",{result:"rejected",note:"Peça com avaria irreparável"},[{mime:"image/webp",data:Buffer.from([1,2,3])}]);
+  expect(await one("SELECT status FROM submissions WHERE id=$1",[id])).toEqual({status:"RETURN_PENDING"});
+  expect(await rows("SELECT stage FROM photos WHERE submission_id=$1 ORDER BY position",[id])).toEqual([{stage:"submission"},{stage:"inspection"}]);
+  await expect(advance(admin,id,"publish",{})).rejects.toThrow();
+  await advance(admin,id,"return",{});
+  expect(await one("SELECT status FROM submissions WHERE id=$1",[id])).toEqual({status:"RETURNED"});
+ });
+ it("registra novo valor sugerido e foto na revisão de proposta e preserva foto original na capa",async()=>{
+  const id=await newPiece();
+  const originalPhoto=await one<{id:string}>("INSERT INTO photos(submission_id,mime,data,position) VALUES($1,'image/webp',decode('00','hex'),0) RETURNING id",[id]);
+  await receive(id,"consign_cash");
+  await expect(advance(admin,id,"inspect",{result:"divergence",note:"Valor inválido",suggested_resale:"0"})).rejects.toThrow("novo valor sugerido");
+  await advance(admin,id,"inspect",{result:"divergence",note:"Desgaste na alça",suggested_resale:"8500"},[{mime:"image/webp",data:Buffer.from([4,5,6])}]);
+  expect(await one("SELECT status FROM submissions WHERE id=$1",[id])).toEqual({status:"REVISION_REQUIRED"});
+  expect(await one("SELECT suggested_resale FROM inspections WHERE submission_id=$1 ORDER BY created_at DESC LIMIT 1",[id])).toEqual({suggested_resale:8500});
+  expect(await rows("SELECT stage FROM photos WHERE submission_id=$1 ORDER BY position",[id])).toEqual([{stage:"submission"},{stage:"inspection"}]);
+  await advance(admin,id,"propose",{resale:"8500",floor:"7000",direct:"3000"});
+  const revision=await one<{id:string}>("SELECT id FROM proposals WHERE submission_id=$1 AND version=2",[id]);
+  await advance(client,id,"respond",{proposal:revision.id,option:"consign_cash",terms:"on"});
+  await advance(admin,id,"publish",{});
+  expect(await one("SELECT image FROM products WHERE submission_id=$1",[id])).toEqual({image:"/api/fotos/"+originalPhoto.id});
+ });
 });
 
 describe("liquidações especiais", () => {
@@ -172,5 +198,51 @@ describe("liquidações especiais", () => {
   await rows("UPDATE products SET price=9500 WHERE id=$1", [id]);
   await expect(advanceClearance(admin, request.id, "apply")).rejects.toThrow("mudou");
   expect(await one("SELECT price FROM products WHERE id=$1", [id])).toEqual({ price: 9500 });
+ });
+});
+
+describe("pagamentos Mercado Pago", () => {
+ it("confirma pedido de forma idempotente e protege contra pagamento tardio de pedido cancelado", async () => {
+  process.env.MERCADOPAGO_ACCESS_TOKEN = "TEST-token-integration";
+  try {
+   const mpBuyer = await actor("mp-buyer@example.test", "cliente");
+   const prodId = (await one<{ id: string }>(`INSERT INTO products
+    (slug,sku,owner_id,name,brand,category,size,color,material,condition,description,initial_price,price,floor,cost,mode,curve,status,demo)
+    VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Bolsa MP','Marca','Bolsas','U','Preta','Couro','Excelente','Teste',10000,10000,7500,4000,'own','[0,500,1000,1500,2000,2500]','available',true)
+    RETURNING id`, [client.id])).id;
+   await rows("INSERT INTO cart VALUES($1,$2)", [mpBuyer.id, prodId]);
+   const mpOrderId = await reserve(mpBuyer, address, false);
+   const mpOrder = await one<{ external_amount: number }>("SELECT external_amount FROM orders WHERE id=$1", [mpOrderId]);
+
+   await Promise.all([
+    confirmPayment(mpOrderId, "mp:112233", mpOrder.external_amount, undefined, { provider: "mercadopago", providerPaymentId: "112233" }),
+    confirmPayment(mpOrderId, "mp:112233", mpOrder.external_amount, undefined, { provider: "mercadopago", providerPaymentId: "112233" }),
+   ]);
+
+   expect(await one("SELECT status,payment_provider,provider_payment_id FROM orders WHERE id=$1", [mpOrderId])).toEqual({
+    status: "paid",
+    payment_provider: "mercadopago",
+    provider_payment_id: "112233",
+   });
+   expect(await rows("SELECT * FROM payment_events WHERE order_id=$1", [mpOrderId])).toHaveLength(1);
+
+   const lateProdId = (await one<{ id: string }>(`INSERT INTO products
+    (slug,sku,owner_id,name,brand,category,size,color,material,condition,description,initial_price,price,floor,cost,mode,curve,status,demo)
+    VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Sapato MP','Marca','Calçados','37','Marrom','Couro','Excelente','Teste',10000,10000,7500,4000,'own','[0,500,1000,1500,2000,2500]','available',true)
+    RETURNING id`, [client.id])).id;
+   await rows("INSERT INTO cart VALUES($1,$2)", [mpBuyer.id, lateProdId]);
+   const lateOrderId = await reserve(mpBuyer, address, false);
+   const lateOrder = await one<{ external_amount: number }>("SELECT external_amount FROM orders WHERE id=$1", [lateOrderId]);
+   await rows("UPDATE orders SET status='cancelled' WHERE id=$1", [lateOrderId]);
+   await rows("UPDATE reservations SET active=false WHERE order_id=$1", [lateOrderId]);
+   await rows("UPDATE products SET status='available' WHERE id=$1", [lateProdId]);
+
+   await confirmPayment(lateOrderId, "mp:998877", lateOrder.external_amount, undefined, { provider: "mercadopago", providerPaymentId: "998877" });
+   expect(await one("SELECT status FROM orders WHERE id=$1", [lateOrderId])).toEqual({ status: "cancelled" });
+   expect(await one("SELECT status FROM products WHERE id=$1", [lateProdId])).toEqual({ status: "available" });
+   expect(await rows("SELECT action FROM audit WHERE entity_id=$1 AND action='payment.late_requires_refund'", [lateOrderId])).toHaveLength(1);
+  } finally {
+   delete process.env.MERCADOPAGO_ACCESS_TOKEN;
+  }
  });
 });

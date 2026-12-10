@@ -2,13 +2,14 @@ import { database, one, rows, type Queryable } from "./db";
 import { assertPermission, type User } from "./auth";
 import { audit, balances, commercial, transfer } from "./workflow";
 import { calculatePrice, share, splitCredits } from "../domain/rules";
+import { createCheckoutPreference, isMercadoPagoConfigured, isPaymentEnabled } from "./payments/mercadopago";
 
 export type Product = {id:string;slug:string;sku:string;name:string;brand:string;category:string;size:string;color:string;material:string;condition:string;description:string;image:string|null;initial_price:number;price:number;status:string;demo:boolean};
-export type Order = {id:string;user_id:string;status:string;subtotal:number;shipping:number;external_amount:number;expires_at:string;created_at:string;tracking:string;delivered_at:string};
+export type Order = {id:string;user_id:string;status:string;subtotal:number;shipping:number;external_amount:number;expires_at:string;created_at:string;tracking:string;delivered_at:string;payment_provider?:string|null;provider_preference_id?:string|null;provider_checkout_url?:string|null;provider_payment_id?:string|null};
 type Snapshot = {product_id:string;price:number;mode:string;commission_bps:number;owner_id:string|null;agreement_id:string|null};
 
 export async function expireSandboxOrders(tx:Queryable) {
-  if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") return;
+  if(!isPaymentEnabled()) return;
   const expired = await rows<{id:string; user_id:string}>(`SELECT id,user_id FROM orders WHERE status='pending' AND expires_at<=now() ORDER BY id FOR UPDATE SKIP LOCKED`,[],tx);
   for(const order of expired) {
     await rows("UPDATE orders SET status='cancelled' WHERE id=$1",[order.id],tx);
@@ -21,7 +22,7 @@ export async function expireSandboxOrders(tx:Queryable) {
   }
 }
 export async function reserve(user:User,address:object,useCredit:boolean) {
-  if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("Checkout indisponível. O provedor de pagamentos ainda não foi ativado.");
+  if(!isPaymentEnabled()) throw new Error("Checkout indisponível. O provedor de pagamentos ainda não foi ativado.");
   return (await database()).transaction(async tx=>{
     await expireSandboxOrders(tx);
     await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE",[user.id],tx);
@@ -49,8 +50,32 @@ export async function reserve(user:User,address:object,useCredit:boolean) {
     return order.id;
   });
 }
-export async function confirmPayment(orderId:string,eventId:string,amount:number,userId?:string) {
-  if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("Sandbox desabilitado.");
+export async function initiateMercadoPagoCheckout(actor:User,orderId:string):Promise<string> {
+  if(!isMercadoPagoConfigured()) throw new Error("Mercado Pago não configurado.");
+  const order=await one<Order>("SELECT * FROM orders WHERE id=$1 AND user_id=$2",[orderId,actor.id]);
+  if(!order||order.status!=="pending") throw new Error("Pedido indisponível para pagamento.");
+  if(new Date(order.expires_at).getTime()<=Date.now()) throw new Error("Reserva expirada.");
+  if(order.external_amount<=0) throw new Error("Este pedido já foi integralmente coberto por créditos.");
+  if(order.provider_checkout_url) return order.provider_checkout_url;
+  const items=await rows<{name:string}>("SELECT p.name FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=$1",[orderId]);
+  const {preferenceId,checkoutUrl}=await createCheckoutPreference({
+    orderId,
+    buyerEmail:actor.email,
+    itemNames:items.map(i=>i.name),
+    externalAmountCents:order.external_amount,
+    expiresAt:order.expires_at,
+  });
+  await (await database()).transaction(async tx=>{
+    await rows("UPDATE orders SET payment_provider='mercadopago',provider_preference_id=$2,provider_checkout_url=$3 WHERE id=$1 AND status='pending'",[orderId,preferenceId,checkoutUrl],tx);
+    await audit(tx,actor.id,"order",orderId,"payment.preference_created",{preferenceId});
+  });
+  return checkoutUrl;
+}
+export async function confirmPayment(orderId:string,eventId:string,amount:number,userId?:string,opts?:{provider?:"sandbox"|"mercadopago"|"credits";providerPaymentId?:string}) {
+  const provider=opts?.provider??"sandbox";
+  if(provider==="sandbox"&&process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("Sandbox desabilitado.");
+  if(provider==="mercadopago"&&!isMercadoPagoConfigured()) throw new Error("Mercado Pago não configurado.");
+  if(provider==="credits"&&amount!==0) throw new Error("Pagamento por créditos inválido.");
   return (await database()).transaction(async tx=>{
     const order=await one<Order>("SELECT * FROM orders WHERE id=$1 FOR UPDATE",[orderId],tx);
     if(!order||(userId&&order.user_id!==userId)||order.external_amount!==amount) throw new Error("Pagamento não corresponde ao pedido.");
@@ -59,6 +84,10 @@ export async function confirmPayment(orderId:string,eventId:string,amount:number
     if(existing) throw new Error("Evento já associado a outro pedido.");
     if(order.status!=="pending") {
       if(["paid","shipped","delivered"].includes(order.status)) return;
+      if(provider==="mercadopago"&&order.status==="cancelled") {
+        await audit(tx,userId??null,"order",orderId,"payment.late_requires_refund",{eventId,providerPaymentId:opts?.providerPaymentId,amount});
+        return;
+      }
       throw new Error("Pedido indisponível para pagamento.");
     }
     if(new Date(order.expires_at).getTime()<=Date.now()) throw new Error("Reserva expirada.");
@@ -79,8 +108,8 @@ export async function confirmPayment(orderId:string,eventId:string,amount:number
     for(const credit of await rows<{account:string;amount:number}>("SELECT account,amount FROM order_credits WHERE order_id=$1",[orderId],tx)) {
       await transfer(tx,"sale:"+orderId+":"+credit.account,order.user_id,"reserved","company",credit.amount,orderId);
     }
-    await rows("UPDATE orders SET status='paid' WHERE id=$1",[orderId],tx);
-    await audit(tx,userId??null,"order",orderId,"payment.sandbox");
+    await rows("UPDATE orders SET status='paid',payment_provider=$2,provider_payment_id=COALESCE($3,provider_payment_id) WHERE id=$1",[orderId,provider,opts?.providerPaymentId??null],tx);
+    await audit(tx,userId??null,"order",orderId,"payment."+provider);
   });
 }
 export async function fulfill(user:User,id:string,action:string,tracking:string) {
@@ -95,7 +124,7 @@ export async function fulfill(user:User,id:string,action:string,tracking:string)
     } else if(action==="release"&&order.status==="delivered") {
       const config=await commercial(tx);
       if(new Date(order.delivered_at).getTime()+config.releaseDays*86400000>Date.now()) throw new Error("O prazo de liberação após entrega ainda está em andamento.");
-      if(process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("A liberação exige conciliação do provedor.");
+      if(order.payment_provider!=="mercadopago"&&order.payment_provider!=="credits"&&process.env.DNOVO_PAYMENT_SANDBOX!=="1") throw new Error("A liberação exige conciliação do provedor.");
       const payouts=await rows<{id:string;owner_id:string;amount:number;option:string;bonus_bps:number}>(`SELECT p.*,a.option,pr.bonus_bps FROM payouts p JOIN order_items i USING(order_id,product_id)
         LEFT JOIN agreements a ON a.id=i.agreement_id LEFT JOIN proposals pr ON pr.id=a.proposal_id WHERE p.order_id=$1 AND p.status='pending' FOR UPDATE OF p`,[id],tx);
       for(const payout of payouts) {

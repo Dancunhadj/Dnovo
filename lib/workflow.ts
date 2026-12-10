@@ -5,6 +5,7 @@ import { options, share, validateTransition, type Option } from "../domain/rules
 
 export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; tracking:string; inbound_id:string|null; received_at:string};
 export type Proposal = {id:string; version:number; resale:number; floor:number; direct:number; commission_bps:number; bonus_bps:number; curve:number[]; expires_at:string; expired:boolean; note:string; terms_version:string};
+export type Inspection = {id:string; submission_id:string; operator_id:string; result:string; notes:string; suggested_resale:number|null; created_at:string};
 export type Commercial = {proposalDays:number;reserveMinutes:number;commissionBps:number;bonusBps:number;promoLimitBps:number;releaseDays:number;clearanceDays:number;clearanceDiscountBps:number;ownCurve:number[];consignedCurve:number[]};
 export async function commercial(tx?:Queryable) {
   return (await one<{value:Commercial}>("SELECT value FROM settings WHERE key='commercial'",[],tx)).value;
@@ -23,6 +24,9 @@ export async function balances(userId:string, tx?:Queryable) {
 }
 export function latestProposal(id:string,tx?:Queryable) {
   return one<Proposal>("SELECT *,expires_at<=now() expired FROM proposals WHERE submission_id=$1 ORDER BY version DESC LIMIT 1",[id],tx);
+}
+export function latestInspection(id:string,tx?:Queryable) {
+  return one<Inspection>("SELECT * FROM inspections WHERE submission_id=$1 ORDER BY created_at DESC, id DESC LIMIT 1",[id],tx);
 }
 async function finalize(tx:Queryable, item:Submission, proposal:Proposal, option:Option) {
   await rows("INSERT INTO agreements(submission_id,proposal_id,option) VALUES($1,$2,$3)",[item.id,proposal.id,option],tx);
@@ -50,7 +54,7 @@ export async function dispatchBatch(user:User,ids:string[],tracking:string,carri
   });
 }
 const permissions:Record<string,string> = {propose:"review",receive:"receive",inspect:"inspect",publish:"publish",return:"receive"};
-export async function advance(user:User,id:string,action:string,data:Record<string,string>) {
+export async function advance(user:User,id:string,action:string,data:Record<string,string>,images:{mime:string;data:Buffer}[]=[]) {
   if(action==="dispatch") return dispatchBatch(user,[id],data.tracking??"","");
   return (await database()).transaction(async tx=>{
     const item = await one<Submission>("SELECT * FROM submissions WHERE id=$1 FOR UPDATE",[id],tx);
@@ -59,6 +63,7 @@ export async function advance(user:User,id:string,action:string,data:Record<stri
     if (permission) assertPermission(user,permission);
     else if (item.owner_id!==user.id) throw new Error("Peça indisponível.");
     let next:string;
+    let auditDetail:Record<string,unknown>|undefined;
     const proposal = await latestProposal(id,tx);
     switch(action) {
       case "propose": {
@@ -88,24 +93,38 @@ export async function advance(user:User,id:string,action:string,data:Record<stri
         break;
       case "inspect": {
         const result=data.result;
-        if (!["approved","divergence","blocked"].includes(result)||!data.note?.trim()||!item.received_at) throw new Error("Registre o resultado e as observações da inspeção.");
-        next=result==="approved"?"CONFIRMED":result==="divergence"?"REVISION_REQUIRED":"BLOCKED";
+        if (!["approved","divergence","rejected","blocked"].includes(result)||!data.note?.trim()||!item.received_at) throw new Error("Registre o resultado e as observações da inspeção.");
+        let suggestedResale:number|null = null;
+        if (result==="divergence" && data.suggested_resale!==undefined && data.suggested_resale!=="") {
+          const parsed=Number(data.suggested_resale);
+          if (!Number.isInteger(parsed)||parsed<=0||parsed>100000000) throw new Error("Informe um novo valor sugerido válido.");
+          suggestedResale=parsed;
+        }
+        next = result==="approved" ? "CONFIRMED" : result==="divergence" ? "REVISION_REQUIRED" : result==="rejected" ? "RETURN_PENDING" : "BLOCKED";
         validateTransition(item.status,next);
-        await rows("INSERT INTO inspections(submission_id,operator_id,result,notes) VALUES($1,$2,$3,$4)",[id,user.id,result,data.note.slice(0,1000)],tx);
+        await rows("INSERT INTO inspections(submission_id,operator_id,result,notes,suggested_resale) VALUES($1,$2,$3,$4,$5)",[id,user.id,result,data.note.slice(0,1000),suggestedResale],tx);
+        if (images.length>0) {
+          const pos=await one<{next_pos:number}>("SELECT COALESCE(MAX(position),-1)::integer + 1 AS next_pos FROM photos WHERE submission_id=$1",[id],tx);
+          let nextPos=pos?.next_pos??0;
+          for (const image of images) {
+            await rows("INSERT INTO photos(submission_id,mime,data,position,stage) VALUES($1,$2,$3,$4,'inspection')",[id,image.mime,image.data,nextPos++],tx);
+          }
+        }
         if(next==="CONFIRMED") {
           const acceptance=proposal && await one<{option:Option}>("SELECT option FROM acceptances WHERE proposal_id=$1",[proposal.id],tx);
           if(!acceptance || !proposal) throw new Error("Aceite indisponível.");
           await finalize(tx,item,proposal,acceptance.option);
         }
+        auditDetail={from:item.status,to:next,result,suggested_resale:suggestedResale,photos:images.length};
         break;
       }
       case "publish": {
         next="PUBLISHED";
         validateTransition(item.status,next);
         const agreement = await one<{id:string;option:Option}>("SELECT id,option FROM agreements WHERE submission_id=$1",[id],tx);
-        const inspection = await one<{result:string}>("SELECT result FROM inspections WHERE submission_id=$1 ORDER BY created_at DESC LIMIT 1",[id],tx);
-        const photo = await one<{id:string}>("SELECT id FROM photos WHERE submission_id=$1 ORDER BY position LIMIT 1",[id],tx);
-        if (!item.received_at||!agreement||!proposal||!inspection||inspection.result==="blocked"||!photo) throw new Error("Recebimento, inspeção, contrato e foto são obrigatórios.");
+        const inspection = await one<{result:string}>("SELECT result FROM inspections WHERE submission_id=$1 ORDER BY created_at DESC, id DESC LIMIT 1",[id],tx);
+        const photo = await one<{id:string}>("SELECT id FROM photos WHERE submission_id=$1 ORDER BY CASE WHEN stage='submission' THEN 0 ELSE 1 END, position LIMIT 1",[id],tx);
+        if (!item.received_at||!agreement||!proposal||!inspection||!(inspection.result==="approved"||(inspection.result==="divergence"&&proposal.version>1))||!photo) throw new Error("Recebimento, inspeção, contrato e foto são obrigatórios.");
         const mode=agreement.option.startsWith("consign")?"consigned":"own";
         const config=await commercial(tx);
         await rows(`INSERT INTO products(slug,sku,submission_id,agreement_id,owner_id,name,brand,category,size,color,material,condition,description,image,initial_price,price,floor,cost,mode,commission_bps,curve,status)
@@ -127,6 +146,6 @@ export async function advance(user:User,id:string,action:string,data:Record<stri
     }
     validateTransition(item.status,next);
     await rows("UPDATE submissions SET status=$2 WHERE id=$1",[id,next],tx);
-    await audit(tx,user.id,"submission",id,action,{from:item.status,to:next});
+    await audit(tx,user.id,"submission",id,action,auditDetail??{from:item.status,to:next});
   });
 }
