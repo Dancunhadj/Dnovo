@@ -2,13 +2,13 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { processUploadedPhotos } from "../lib/images";
-import { currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
+import { completePasswordReset, createPasswordReset, currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
 import { database, one, rows } from "../lib/db";
 import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
 import { confirmPayment, fulfill, initiateMercadoPagoCheckout, reprice, reserve, type Order } from "../lib/shop";
 import { categories, conditions, share } from "../domain/rules";
 import { sendMail } from "../lib/mailer";
-import { parseBrlToCents } from "../lib/money";
+import { parseBrlToCents, parsePercentToBps } from "../lib/money";
 import { createHash, randomUUID } from "node:crypto";
 
 const text = (min=1,max=200) => z.string().trim().min(min).max(max);
@@ -62,6 +62,31 @@ export async function authenticate(form:FormData) {
 }
 export async function logout() { await endSession(); redirect("/"); }
 
+export async function requestPasswordReset(form: FormData) {
+  try {
+    const email = emailSchema.parse(form.get("email"));
+    await createPasswordReset(email);
+  } catch (error) {
+    result("/recuperar-senha", "erro", fail(error));
+  }
+  result("/recuperar-senha", "ok", "Se o e-mail estiver cadastrado, enviaremos as instruções de recuperação.");
+}
+
+export async function resetPassword(form: FormData) {
+  const token = String(form.get("token") ?? "");
+  try {
+    const password = text(12, 128).parse(form.get("password"));
+    const confirm = String(form.get("confirm") ?? "");
+    if (password !== confirm) throw new Error("As senhas informadas não coincidem.");
+    await completePasswordReset(token, password);
+  } catch (error) {
+    const params = new URLSearchParams({ erro: fail(error) });
+    if (token) params.set("token", token);
+    redirect("/recuperar-senha?" + params.toString());
+  }
+  result("/login", "ok", "Senha redefinida com sucesso. Entre com a nova senha.");
+}
+
 export async function submitPiece(form:FormData) {
   let id:string;
   try {
@@ -89,7 +114,9 @@ export async function pieceAction(form:FormData) {
   try {
     const values=Object.fromEntries([...form.entries()].filter((entry):entry is [string,string]=>typeof entry[1]==="string"));
     for (const key of ["resale", "floor", "direct"] as const) {
-      if (key in values) values[key] = String(parseBrlToCents(values[key]));
+      if (key in values) {
+        values[key] = values[key].trim() ? String(parseBrlToCents(values[key])) : "";
+      }
     }
     if ("suggested_resale" in values) {
       if (values.suggested_resale.trim()) {
@@ -182,36 +209,86 @@ export async function runPrices() {
   catch(error) { result("/admin","erro",fail(error)); }
   result("/admin","ok","Preços recalculados.");
 }
-export async function saveSettings(form:FormData) {
-  const path="/admin/configuracoes";
+export async function saveSettings(form: FormData) {
+  const rawTab = String(form.get("aba") ?? "dnovocoin");
+  const aba = ["dnovocoin", "calculos", "operacao"].includes(rawTab) ? rawTab : "dnovocoin";
   try {
-    const actor=await user();
-    assertPermission(actor,"settings");
-    const data=z.object({
-      inboundAddress:z.string().trim().max(600),
-      proposalDays:z.coerce.number().int().min(1).max(90),
-      reserveMinutes:z.coerce.number().int().min(1).max(1440),
-      commissionBps:z.coerce.number().int().min(0).max(10000),
-      bonusBps:z.coerce.number().int().min(0).max(10000),
-      promoLimitBps:z.coerce.number().int().min(0).max(10000),
-      releaseDays:z.coerce.number().int().min(7).max(365),
-      clearanceDays:z.coerce.number().int().min(1).max(1095),
-      clearanceDiscountBps:z.coerce.number().int().min(1).max(9999),
-    }).parse(Object.fromEntries(form));
-    const curve=z.array(z.coerce.number().int().min(0).max(10000)).length(6).refine(steps=>steps.every((step,i)=>!i||step>=steps[i-1]),"Use descontos acumulados crescentes.");
-    const ownCurve=curve.parse(String(form.get("ownCurve")??"").split(","));
-    const consignedCurve=curve.parse(String(form.get("consignedCurve")??"").split(","));
-    const {inboundAddress,...commercialFields}=data;
-    const configured={...commercialFields,ownCurve,consignedCurve};
-    await (await database()).transaction(async tx=>{
-      await rows("SELECT key FROM settings WHERE key IN ('brand','commercial') ORDER BY key FOR UPDATE",[],tx);
-      const before=await commercial(tx);
-      await rows("UPDATE settings SET value=$1 WHERE key='commercial'",[JSON.stringify(configured)],tx);
-      await rows("UPDATE settings SET value=jsonb_set(value,'{inboundAddress}',to_jsonb($1::text)) WHERE key='brand'",[inboundAddress],tx);
-      await audit(tx,actor.id,"settings",actor.id,"commercial.updated",{before,after:configured});
+    const actor = await user();
+    assertPermission(actor, "settings");
+
+    const readBps = (percentField: string, legacyBpsField: string) => {
+      const pctRaw = form.get(percentField);
+      if (pctRaw !== null && String(pctRaw).trim() !== "") return parsePercentToBps(pctRaw);
+      const bpsRaw = form.get(legacyBpsField);
+      return bpsRaw !== null && String(bpsRaw).trim() !== "" ? Number(bpsRaw) : Number.NaN;
+    };
+
+    const readCurve = (prefix: string, legacyField: string) => {
+      const perBand = Array.from({ length: 6 }, (_, index) => form.get(`${prefix}_${index}`));
+      if (perBand.every((entry) => entry !== null && String(entry).trim() !== "")) {
+        return perBand.map((entry) => parsePercentToBps(entry));
+      }
+      return String(form.get(legacyField) ?? "").split(",").map((v) => Number(v.trim()));
+    };
+
+    const rawCoinRate = form.get("coinRate");
+    const coinRateCents = rawCoinRate !== null && String(rawCoinRate).trim() !== ""
+      ? parseBrlToCents(rawCoinRate)
+      : Number(form.get("coinRateCents") ?? 100);
+
+    const data = z.object({
+      inboundAddress: z.string().trim().max(600),
+      proposalDays: z.coerce.number().int().min(1).max(90),
+      reserveMinutes: z.coerce.number().int().min(1).max(1440),
+      commissionBps: z.number().int().min(0).max(10000),
+      bonusBps: z.number().int().min(0).max(10000),
+      promoLimitBps: z.number().int().min(0).max(10000),
+      releaseDays: z.coerce.number().int().min(7).max(365),
+      clearanceDays: z.coerce.number().int().min(1).max(1095),
+      clearanceDiscountBps: z.number().int().min(1).max(9999),
+      floorBps: z.number().int().min(100).max(10000),
+      directBps: z.number().int().min(100).max(10000),
+      coinRateCents: z.number().int().min(1).max(1000000),
+      coinDiscountBps: z.number().int().min(0).max(9000),
+    }).parse({
+      inboundAddress: form.get("inboundAddress") ?? "",
+      proposalDays: form.get("proposalDays"),
+      reserveMinutes: form.get("reserveMinutes"),
+      commissionBps: readBps("commissionPercent", "commissionBps"),
+      bonusBps: readBps("bonusPercent", "bonusBps"),
+      promoLimitBps: readBps("promoLimitPercent", "promoLimitBps"),
+      releaseDays: form.get("releaseDays"),
+      clearanceDays: form.get("clearanceDays"),
+      clearanceDiscountBps: readBps("clearanceDiscountPercent", "clearanceDiscountBps"),
+      floorBps: readBps("floorPercent", "floorBps"),
+      directBps: readBps("directPercent", "directBps"),
+      coinRateCents,
+      coinDiscountBps: readBps("coinDiscountPercent", "coinDiscountBps"),
     });
-  } catch(error) { result(path,"erro",fail(error)); }
-  result(path,"ok","Parâmetros atualizados.");
+
+    if (data.directBps + share(data.directBps, data.bonusBps) > 10000) {
+      throw new Error("A compra direta somada à bonificação em DNovoCoin não pode ultrapassar 100% da revenda.");
+    }
+
+    const curve = z
+      .array(z.number().int().min(0).max(10000))
+      .length(6)
+      .refine((steps) => steps.every((step, i) => !i || step >= steps[i - 1]), "Use descontos acumulados crescentes.");
+    const ownCurve = curve.parse(readCurve("ownCurve", "ownCurve"));
+    const consignedCurve = curve.parse(readCurve("consignedCurve", "consignedCurve"));
+    const { inboundAddress, ...commercialFields } = data;
+    const configured = { ...commercialFields, ownCurve, consignedCurve };
+    await (await database()).transaction(async (tx) => {
+      await rows("SELECT key FROM settings WHERE key IN ('brand','commercial') ORDER BY key FOR UPDATE", [], tx);
+      const before = await commercial(tx);
+      await rows("UPDATE settings SET value=$1 WHERE key='commercial'", [JSON.stringify(configured)], tx);
+      await rows("UPDATE settings SET value=jsonb_set(value,'{inboundAddress}',to_jsonb($1::text)) WHERE key='brand'", [inboundAddress], tx);
+      await audit(tx, actor.id, "settings", actor.id, "commercial.updated", { before, after: configured });
+    });
+  } catch (error) {
+    redirect("/admin/configuracoes?" + new URLSearchParams({ aba, erro: fail(error) }).toString());
+  }
+  redirect("/admin/configuracoes?" + new URLSearchParams({ aba, ok: "Parâmetros atualizados." }).toString());
 }
 
 export async function registerInbound(form:FormData) {
@@ -277,4 +354,46 @@ export async function clearanceTransition(form: FormData) {
     await advanceClearance(actor, uuid.parse(form.get("id")), action);
   } catch (error) { result(path, "erro", fail(error)); }
   result(path, "ok", "Liquidação atualizada.");
+}
+
+export async function createCashbackAction(form: FormData) {
+  try {
+    const actor = await user();
+    const name = text(2, 120).parse(form.get("name"));
+    const minAmountCents = z.number().int().min(100).max(100000000).parse(parseBrlToCents(form.get("minAmount")));
+    const cashbackBps = z.number().int().min(1).max(9000).parse(parsePercentToBps(form.get("cashbackPercent")));
+    const { createCashbackPromotion } = await import("../lib/cashback");
+    await createCashbackPromotion(actor, { name, minAmountCents, cashbackBps });
+  } catch (error) {
+    result("/admin/cashback", "erro", fail(error));
+  }
+  result("/admin/cashback", "ok", "Promoção de cashback criada.");
+}
+
+export async function toggleCashbackAction(form: FormData) {
+  try {
+    const actor = await user();
+    const id = uuid.parse(form.get("id"));
+    const active = form.get("active") === "true";
+    const { toggleCashbackPromotion } = await import("../lib/cashback");
+    await toggleCashbackPromotion(actor, id, active);
+  } catch (error) {
+    result("/admin/cashback", "erro", fail(error));
+  }
+  result("/admin/cashback", "ok", "Promoção atualizada.");
+}
+
+export async function assignCashbackAction(form: FormData) {
+  const path = safeRoute(String(form.get("back") ?? "/admin/cashback"));
+  try {
+    const actor = await user();
+    const rawPromo = String(form.get("promotionId") ?? "").trim();
+    const promotionId = rawPromo ? uuid.parse(rawPromo) : null;
+    const productIds = z.array(uuid).min(1).max(100).parse(form.getAll("products"));
+    const { assignProductsCashback } = await import("../lib/cashback");
+    await assignProductsCashback(actor, promotionId, productIds);
+  } catch (error) {
+    result(path, "erro", fail(error));
+  }
+  result(path, "ok", "Cashback atualizado nas peças selecionadas.");
 }

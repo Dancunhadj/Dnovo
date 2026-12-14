@@ -1,13 +1,16 @@
 import { expect,test,type Page } from "@playwright/test";
 import { createHmac } from "node:crypto";
 async function login(page:Page,email:string,password="DnovoLocal2026!") {
- await page.goto("/login"); await page.getByLabel("E-mail").fill(email); await page.getByLabel("Senha").fill(password);
+ await page.goto("/login"); await page.getByLabel("E-mail").fill(email); await page.getByLabel("Senha",{exact:true}).fill(password);
  await page.getByRole("button",{name:"Entrar",exact:true}).click(); await expect(page).toHaveURL(/\/conta$/);
 }
 test("acervo e filtros em viewport móvel",async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await page.goto("/");
  await expect(page.getByRole("heading",{name:/O extraordinário/})).toBeVisible();
+ await expect(page.getByText("TROQUE SUA ROUPA SEM USO POR DnovoCoin e use para comprar novas peças com desconto.")).toBeVisible();
+ await expect(page.getByRole("article").first()).toContainText("DNovoCoin");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
  await page.getByRole("link",{name:"Explorar a loja"}).click();
  await page.getByRole("searchbox").fill("mocassim");
  await page.getByRole("button",{name:"Filtrar"}).click();
@@ -22,7 +25,7 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await seller.goto("/cadastro");
  await seller.getByLabel("Seu nome").fill("Cliente Playwright");
  await seller.getByLabel("E-mail").fill("client-"+Date.now()+"@example.test");
- await seller.getByLabel("Senha").fill("SenhaDeTeste2026!");
+ await seller.getByLabel("Senha",{exact:true}).fill("SenhaDeTeste2026!");
  await seller.getByRole("button",{name:"Criar minha conta"}).click();
  await expect(seller).toHaveURL(/\/conta$/);
  await seller.goto("/cadastrar-peca");
@@ -37,9 +40,11 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  expect((await request.get(photo!)).status()).toBe(404);
  await login(admin,"admin@demo.dnovo.test");
  await admin.goto(piece);
- await admin.getByLabel("Revenda estimada em centavos").fill("40000");
- await admin.getByLabel("Preço mínimo em centavos").fill("30000");
- await admin.getByLabel("Compra direta em centavos").fill("15000");
+ await admin.getByLabel("Revenda estimada (R$)").fill("400,00");
+ await expect(admin.getByLabel("Preço mínimo (R$)")).toHaveValue("280,00");
+ await expect(admin.getByLabel("Compra direta (R$)")).toHaveValue("100,00");
+ await admin.getByLabel("Preço mínimo (R$)").fill("300,00");
+ await admin.getByLabel("Compra direta (R$)").fill("150,00");
  await admin.getByRole("button",{name:"Aprovar e enviar proposta"}).click();
  await expect(admin.getByText("Etapa registrada.")).toBeVisible();
  await seller.goto(piece);
@@ -114,4 +119,20 @@ test("carteira oferece histórico de saques e restringe a operação financeira"
  await login(page, "financeiro@demo.dnovo.test");
  await page.goto("/admin/saques");
  await expect(page.getByRole("heading", { name: "Gestão de saques" })).toBeVisible();
+});
+
+test("perfil adm acessa abas de configuração e promoções de cashback", async ({ page }) => {
+ await login(page, "admin@demo.dnovo.test");
+ await page.goto("/admin/configuracoes");
+ await expect(page.getByRole("tab", { name: "DNovoCoin" })).toHaveAttribute("aria-selected", "true");
+ await page.getByRole("tab", { name: "Cálculo de valores" }).click();
+ await expect(page.getByLabel("Preço mínimo consignado automático (%)")).toBeVisible();
+ await page.getByRole("tab", { name: "Operação e liquidações" }).click();
+ await expect(page.getByLabel("Validade da proposta (dias)")).toBeVisible();
+ await page.goto("/admin/cashback");
+ await expect(page.getByRole("heading", { name: "Promoções de cashback" })).toBeVisible();
+ await page.getByLabel("Nome da promoção").fill("Cashback E2E 15%");
+ await page.getByRole("button", { name: "Criar promoção de cashback" }).click();
+ await expect(page.getByText("Promoção de cashback criada.")).toBeVisible();
+ await expect(page.getByText("Cashback E2E 15%", { exact: true }).first()).toBeVisible();
 });

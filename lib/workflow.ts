@@ -1,14 +1,57 @@
 import { randomUUID } from "node:crypto";
 import { database, one, rows, type Queryable } from "./db";
 import { assertPermission, type User } from "./auth";
-import { options, share, validateTransition, type Option } from "../domain/rules";
+import {
+  calculateProposalValues,
+  DEFAULT_COIN_DISCOUNT_BPS,
+  DEFAULT_COIN_RATE_CENTS,
+  DEFAULT_DIRECT_BPS,
+  DEFAULT_FLOOR_BPS,
+  options,
+  share,
+  validateTransition,
+  type Option,
+} from "../domain/rules";
+import { notifySubmissionStatus } from "./mailer";
 
 export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; tracking:string; inbound_id:string|null; received_at:string};
 export type Proposal = {id:string; version:number; resale:number; floor:number; direct:number; commission_bps:number; bonus_bps:number; curve:number[]; expires_at:string; expired:boolean; note:string; terms_version:string};
 export type Inspection = {id:string; submission_id:string; operator_id:string; result:string; notes:string; suggested_resale:number|null; created_at:string};
-export type Commercial = {proposalDays:number;reserveMinutes:number;commissionBps:number;bonusBps:number;promoLimitBps:number;releaseDays:number;clearanceDays:number;clearanceDiscountBps:number;ownCurve:number[];consignedCurve:number[]};
-export async function commercial(tx?:Queryable) {
-  return (await one<{value:Commercial}>("SELECT value FROM settings WHERE key='commercial'",[],tx)).value;
+export type Commercial = {
+  proposalDays: number;
+  reserveMinutes: number;
+  commissionBps: number;
+  bonusBps: number;
+  promoLimitBps: number;
+  releaseDays: number;
+  clearanceDays: number;
+  clearanceDiscountBps: number;
+  floorBps: number;
+  directBps: number;
+  coinRateCents: number;
+  coinDiscountBps: number;
+  ownCurve: number[];
+  consignedCurve: number[];
+};
+const defaultCommercial: Commercial = {
+  proposalDays: 7,
+  reserveMinutes: 15,
+  commissionBps: 4000,
+  bonusBps: 2000,
+  promoLimitBps: 3000,
+  releaseDays: 7,
+  clearanceDays: 90,
+  clearanceDiscountBps: 1000,
+  floorBps: DEFAULT_FLOOR_BPS,
+  directBps: DEFAULT_DIRECT_BPS,
+  coinRateCents: DEFAULT_COIN_RATE_CENTS,
+  coinDiscountBps: DEFAULT_COIN_DISCOUNT_BPS,
+  ownCurve: [0, 500, 1000, 1500, 2000, 3000],
+  consignedCurve: [0, 500, 1000, 1500, 2000, 2500],
+};
+export async function commercial(tx?:Queryable): Promise<Commercial> {
+  const row = await one<{value:Partial<Commercial>}>("SELECT value FROM settings WHERE key='commercial'",[],tx);
+  return { ...defaultCommercial, ...(row?.value ?? {}) };
 }
 export async function audit(tx:Queryable, userId:string|null, entity:string, id:string, action:string, detail:object={}) {
   await rows("INSERT INTO audit(actor_id,entity,entity_id,action,detail) VALUES($1,$2,$3,$4,$5)",[userId,entity,id? id : randomUUID(),action,JSON.stringify(detail)],tx);
@@ -38,8 +81,8 @@ async function finalize(tx:Queryable, item:Submission, proposal:Proposal, option
 }
 export async function dispatchBatch(user:User,ids:string[],tracking:string,carrier:string) {
   if (!/^[\w -]{4,70}$/.test(tracking)||!ids.length||ids.length>30) throw new Error("Informe peças e um código de rastreamento válido.");
-  return (await database()).transaction(async tx=>{
-    const items=await rows<Submission>(`SELECT id,status FROM submissions WHERE id=ANY($1::uuid[]) AND owner_id=$2
+  const outcome = await (await database()).transaction(async tx=>{
+    const items=await rows<Submission>(`SELECT id,name,status FROM submissions WHERE id=ANY($1::uuid[]) AND owner_id=$2
       ORDER BY id FOR UPDATE`,[ids,user.id],tx);
     if(items.length!==ids.length||items.some(item=>item.status!=="PROPOSAL_ACCEPTED")) throw new Error("Selecione peças próprias com propostas aceitas.");
     const duplicate=await one("SELECT 1 FROM inbound_shipments WHERE owner_id=$1 AND tracking=$2",[user.id,tracking],tx);
@@ -50,13 +93,24 @@ export async function dispatchBatch(user:User,ids:string[],tracking:string,carri
       await audit(tx,user.id,"submission",item.id,"dispatch",{batch:batch.id,from:item.status,to:"IN_TRANSIT"});
     }
     await audit(tx,user.id,"inbound",batch.id,"created",{items:items.length});
-    return batch.id;
+    return {batchId:batch.id,items};
   });
+  for (const item of outcome.items) {
+    void notifySubmissionStatus({
+      to: user.email,
+      ownerName: user.name,
+      pieceId: item.id,
+      pieceName: item.name,
+      action: "dispatch",
+      nextStatus: "IN_TRANSIT",
+    });
+  }
+  return outcome.batchId;
 }
 const permissions:Record<string,string> = {propose:"review",receive:"receive",inspect:"inspect",publish:"publish",return:"receive"};
 export async function advance(user:User,id:string,action:string,data:Record<string,string>,images:{mime:string;data:Buffer}[]=[]) {
   if(action==="dispatch") return dispatchBatch(user,[id],data.tracking??"","");
-  return (await database()).transaction(async tx=>{
+  const outcome = await (await database()).transaction(async tx=>{
     const item = await one<Submission>("SELECT * FROM submissions WHERE id=$1 FOR UPDATE",[id],tx);
     if (!item) throw new Error("Peça indisponível.");
     const permission = permissions[action];
@@ -69,13 +123,28 @@ export async function advance(user:User,id:string,action:string,data:Record<stri
       case "propose": {
         next = ["REVISION_REQUIRED","REVISION_SENT"].includes(item.status)?"REVISION_SENT":"PROPOSAL_SENT";
         validateTransition(item.status,next);
-        const {resale,floor,direct} = Object.fromEntries(["resale","floor","direct"].map(k=>[k,Number(data[k])]));
-        if (![resale,floor,direct].every(n=>Number.isInteger(n)&&n>0&&n<=100000000) || floor>resale || direct>resale) throw new Error("Valores comerciais inválidos.");
         const config = await commercial(tx);
-        if(direct+share(direct,config.bonusBps)>resale) throw new Error("O custo da compra direta em crédito excede o preço de revenda.");
+        const resale = Number(data.resale);
+        const defaults = calculateProposalValues(resale, config.floorBps, config.directBps);
+        const floor = data.floor === undefined || data.floor.trim() === "" ? defaults.floorCents : Number(data.floor);
+        const direct = data.direct === undefined || data.direct.trim() === "" ? defaults.directCents : Number(data.direct);
+        if (![resale,floor,direct].every(n=>Number.isInteger(n)&&n>0&&n<=100000000) || floor>resale || direct>resale) throw new Error("Valores comerciais inválidos.");
+        const note = data.note?.slice(0,1000)||"";
+        if (
+          proposal &&
+          !proposal.expired &&
+          item.status === next &&
+          proposal.resale === resale &&
+          proposal.floor === floor &&
+          proposal.direct === direct &&
+          (proposal.note || "") === note
+        ) {
+          return { skipped: true as const };
+        }
+        if(direct+share(direct,config.bonusBps)>resale) throw new Error("O custo da compra direta em DNovoCoin excede o preço de revenda.");
         await rows(`INSERT INTO proposals(submission_id,version,author_id,resale,floor,direct,commission_bps,bonus_bps,curve,terms_version,note,expires_at)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'sandbox-v1',$10,now()+make_interval(days=>$11))`,
-          [id,(proposal?.version??0)+1,user.id,resale,floor,direct,config.commissionBps,config.bonusBps,JSON.stringify(config.consignedCurve),data.note?.slice(0,1000)||"",config.proposalDays],tx);
+          [id,(proposal?.version??0)+1,user.id,resale,floor,direct,config.commissionBps,config.bonusBps,JSON.stringify(config.consignedCurve),note,config.proposalDays],tx);
         break;
       }
       case "respond": {
@@ -147,5 +216,17 @@ export async function advance(user:User,id:string,action:string,data:Record<stri
     validateTransition(item.status,next);
     await rows("UPDATE submissions SET status=$2 WHERE id=$1",[id,next],tx);
     await audit(tx,user.id,"submission",id,action,auditDetail??{from:item.status,to:next});
+    const owner = await one<{email:string;name:string}>("SELECT email,name FROM users WHERE id=$1",[item.owner_id],tx);
+    return { skipped: false as const, owner, pieceName: item.name, next };
   });
+  if (outcome && !outcome.skipped && outcome.owner) {
+    void notifySubmissionStatus({
+      to: outcome.owner.email,
+      ownerName: outcome.owner.name,
+      pieceId: id,
+      pieceName: outcome.pieceName,
+      action,
+      nextStatus: outcome.next,
+    });
+  }
 }

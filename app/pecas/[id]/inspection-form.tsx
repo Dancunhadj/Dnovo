@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { formatBrlInput } from "../../../lib/money";
+import { SubmitButton } from "../../submit-button";
 
 export function InspectionForm({
   id,
@@ -93,7 +94,7 @@ export function InspectionForm({
         <textarea name="note" required maxLength={1000} />
       </label>
 
-      <button className="button primary">Registrar inspeção</button>
+      <SubmitButton>Registrar inspeção</SubmitButton>
     </form>
   );
 }

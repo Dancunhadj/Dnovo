@@ -1,12 +1,70 @@
 import { database, one, rows, type Queryable } from "./db";
 import { assertPermission, type User } from "./auth";
 import { audit, balances, commercial, transfer } from "./workflow";
-import { calculatePrice, share, splitCredits } from "../domain/rules";
+import {
+  calculateCoinPriceCents,
+  calculateOrderCashback,
+  calculatePrice,
+  share,
+  splitCredits,
+} from "../domain/rules";
 import { createCheckoutPreference, isMercadoPagoConfigured, isPaymentEnabled } from "./payments/mercadopago";
 
-export type Product = {id:string;slug:string;sku:string;name:string;brand:string;category:string;size:string;color:string;material:string;condition:string;description:string;image:string|null;initial_price:number;price:number;status:string;demo:boolean};
-export type Order = {id:string;user_id:string;status:string;subtotal:number;shipping:number;external_amount:number;expires_at:string;created_at:string;tracking:string;delivered_at:string;payment_provider?:string|null;provider_preference_id?:string|null;provider_checkout_url?:string|null;provider_payment_id?:string|null};
-type Snapshot = {product_id:string;price:number;mode:string;commission_bps:number;owner_id:string|null;agreement_id:string|null};
+export type Product = {
+  id: string;
+  slug: string;
+  sku: string;
+  name: string;
+  brand: string;
+  category: string;
+  size: string;
+  color: string;
+  material: string;
+  condition: string;
+  description: string;
+  image: string | null;
+  initial_price: number;
+  price: number;
+  status: string;
+  demo: boolean;
+  cashback_promotion_id?: string | null;
+  cashback_name?: string | null;
+  cashback_min_amount?: number | null;
+  cashback_bps?: number | null;
+};
+export const PRODUCT_SELECT = `SELECT p.*,
+  cp.name AS cashback_name,
+  cp.min_amount AS cashback_min_amount,
+  cp.cashback_bps AS cashback_bps
+  FROM products p
+  LEFT JOIN cashback_promotions cp ON cp.id = p.cashback_promotion_id AND cp.active = true`;
+export type Order = {
+  id: string;
+  user_id: string;
+  status: string;
+  subtotal: number;
+  shipping: number;
+  external_amount: number;
+  cashback_amount?: number;
+  expires_at: string;
+  created_at: string;
+  tracking: string;
+  delivered_at: string;
+  payment_provider?: string | null;
+  provider_preference_id?: string | null;
+  provider_checkout_url?: string | null;
+  provider_payment_id?: string | null;
+};
+type Snapshot = {
+  product_id: string;
+  price: number;
+  mode: string;
+  commission_bps: number;
+  owner_id: string | null;
+  agreement_id: string | null;
+  cashback_bps?: number | null;
+  cashback_min_amount?: number | null;
+};
 
 export async function expireSandboxOrders(tx:Queryable) {
   if(!isPaymentEnabled()) return;
@@ -26,16 +84,26 @@ export async function reserve(user:User,address:object,useCredit:boolean) {
   return (await database()).transaction(async tx=>{
     await expireSandboxOrders(tx);
     await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE",[user.id],tx);
-    const products = await rows<Snapshot & {status:string}>(`SELECT p.id product_id,p.price,p.mode,p.commission_bps,p.owner_id,p.agreement_id,p.status
-      FROM products p JOIN cart c ON c.product_id=p.id WHERE c.user_id=$1 ORDER BY p.id FOR UPDATE OF p`,[user.id],tx);
+    const products = await rows<Snapshot & {status:string}>(`SELECT p.id product_id,p.price,p.mode,p.commission_bps,p.owner_id,p.agreement_id,p.status,
+      cp.cashback_bps,cp.min_amount cashback_min_amount
+      FROM products p
+      JOIN cart c ON c.product_id=p.id
+      LEFT JOIN cashback_promotions cp ON cp.id=p.cashback_promotion_id AND cp.active=true
+      WHERE c.user_id=$1 ORDER BY p.id FOR UPDATE OF p`,[user.id],tx);
     if(!products.length || products.some(p=>p.status!=="available" || p.owner_id===user.id)) throw new Error("O carrinho está vazio ou contém uma peça indisponível para compra.");
-    const subtotal=products.reduce((sum,p)=>sum+p.price,0);
-    const shipping=2490;
     const config=await commercial(tx);
-    const credits=useCredit?splitCredits(subtotal,await balances(user.id,tx),config.promoLimitBps):null;
+    const wallet=useCredit?await balances(user.id,tx):{};
+    const rawSubtotal=products.reduce((sum,p)=>sum+p.price,0);
+    const coinSubtotal=products.reduce((sum,p)=>sum+calculateCoinPriceCents(p.price,config.coinDiscountBps),0);
+    const coinOnlyCredits=useCredit&&coinSubtotal>0?splitCredits(coinSubtotal,{principal:wallet.principal??0,promo:wallet.promo??0},config.promoLimitBps):null;
+    const isFullCoinExchange=Boolean(coinOnlyCredits&&coinOnlyCredits.promo+coinOnlyCredits.principal===coinSubtotal);
+    const subtotal=isFullCoinExchange?coinSubtotal:rawSubtotal;
+    const shipping=2490;
+    const credits=isFullCoinExchange?coinOnlyCredits:useCredit?splitCredits(subtotal,wallet,config.promoLimitBps):null;
     const externalAmount=subtotal+shipping-(credits?credits.promo+credits.principal+credits.financial:0);
-    const order=await one<{id:string}>(`INSERT INTO orders(user_id,status,subtotal,shipping,external_amount,address,expires_at) VALUES($1,'pending',$2,$3,$4,$5,now()+make_interval(mins=>$6)) RETURNING id`,
-      [user.id,subtotal,shipping,externalAmount,JSON.stringify(address),config.reserveMinutes],tx);
+    const cashbackAmount=calculateOrderCashback(products,subtotal);
+    const order=await one<{id:string}>(`INSERT INTO orders(user_id,status,subtotal,shipping,external_amount,cashback_amount,address,expires_at) VALUES($1,'pending',$2,$3,$4,$5,$6,now()+make_interval(mins=>$7)) RETURNING id`,
+      [user.id,subtotal,shipping,externalAmount,cashbackAmount,JSON.stringify(address),config.reserveMinutes],tx);
     for(const product of products) {
       await rows("INSERT INTO order_items VALUES($1,$2,$3,$4,$5,$6,$7)",[order.id,product.product_id,product.price,product.mode,product.commission_bps,product.owner_id,product.agreement_id],tx);
       await rows("INSERT INTO reservations(order_id,product_id) VALUES($1,$2)",[order.id,product.product_id],tx);
@@ -107,6 +175,9 @@ export async function confirmPayment(orderId:string,eventId:string,amount:number
     }
     for(const credit of await rows<{account:string;amount:number}>("SELECT account,amount FROM order_credits WHERE order_id=$1",[orderId],tx)) {
       await transfer(tx,"sale:"+orderId+":"+credit.account,order.user_id,"reserved","company",credit.amount,orderId);
+    }
+    if((order.cashback_amount??0)>0) {
+      await transfer(tx,"cashback:"+orderId,order.user_id,"company","promo",order.cashback_amount!,orderId);
     }
     await rows("UPDATE orders SET status='paid',payment_provider=$2,provider_payment_id=COALESCE($3,provider_payment_id) WHERE id=$1",[orderId,provider,opts?.providerPaymentId??null],tx);
     await audit(tx,userId??null,"order",orderId,"payment."+provider);

@@ -18,6 +18,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS password_resets (
+  token VARCHAR(128) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  expires_at DATETIME(6) NOT NULL,
+  used_at DATETIME(6) NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  INDEX idx_password_resets_user (user_id, created_at),
+  CONSTRAINT fk_password_resets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS attempts (
   `key` VARCHAR(255) PRIMARY KEY,
   count INT NOT NULL,
@@ -125,6 +135,18 @@ CREATE TABLE IF NOT EXISTS agreements (
   CONSTRAINT fk_agreements_proposal FOREIGN KEY (proposal_id) REFERENCES proposals(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS cashback_promotions (
+  id CHAR(36) PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  min_amount_cents BIGINT NOT NULL,
+  cashback_bps INT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by CHAR(36) NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  INDEX idx_cashback_promotions_active (active, created_at),
+  CONSTRAINT fk_cashback_promotions_creator FOREIGN KEY (created_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS products (
   id CHAR(36) PRIMARY KEY,
   sku VARCHAR(64) NOT NULL UNIQUE,
@@ -150,10 +172,12 @@ CREATE TABLE IF NOT EXISTS products (
   curve JSON NOT NULL,
   location VARCHAR(80) NOT NULL DEFAULT 'E01-S01-P01',
   status VARCHAR(40) NOT NULL,
+  cashback_promotion_id CHAR(36) NULL,
   published_at DATETIME(6) NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT fk_products_submission FOREIGN KEY (submission_id) REFERENCES submissions(id),
-  CONSTRAINT fk_products_owner FOREIGN KEY (owner_id) REFERENCES users(id)
+  CONSTRAINT fk_products_owner FOREIGN KEY (owner_id) REFERENCES users(id),
+  CONSTRAINT fk_products_cashback FOREIGN KEY (cashback_promotion_id) REFERENCES cashback_promotions(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS price_history (
@@ -193,6 +217,7 @@ CREATE TABLE IF NOT EXISTS orders (
   bonus_used_cents BIGINT NOT NULL DEFAULT 0,
   financial_used_cents BIGINT NOT NULL DEFAULT 0,
   payable_cents BIGINT NOT NULL,
+  cashback_amount_cents BIGINT NOT NULL DEFAULT 0,
   payment_method VARCHAR(40) NOT NULL,
   payment_provider VARCHAR(32) NULL,
   provider_preference_id VARCHAR(128) NULL,

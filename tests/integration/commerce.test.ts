@@ -7,7 +7,8 @@ import { advance,balances,dispatchBatch,transfer } from "../../lib/workflow";
 import { reserve,confirmPayment } from "../../lib/shop";
 import { advanceReturn } from "../../lib/returns";
 import { advanceClearance, proposeClearance } from "../../lib/clearances";
-import type { User } from "../../lib/auth";
+import { assignProductsCashback, createCashbackPromotion } from "../../lib/cashback";
+import { completePasswordReset, createPasswordReset, verifyPassword, type User } from "../../lib/auth";
 
 let folder:string;
 let client:User;
@@ -244,5 +245,146 @@ describe("pagamentos Mercado Pago", () => {
   } finally {
    delete process.env.MERCADOPAGO_ACCESS_TOKEN;
   }
+ });
+});
+
+describe("deduplicação de proposta e recuperação de senha", () => {
+ it("impede propostas simultâneas idênticas de duplicarem registros na linha do tempo", async () => {
+  const id = (await one<{ id: string }>(`INSERT INTO submissions(owner_id,name,brand,category,size,color,material,condition,description)
+    VALUES($1,'Saia','Marca','Roupas','P','Preta','Seda','Excelente','Saia teste') RETURNING id`, [client.id])).id;
+  await Promise.all([
+   advance(admin, id, "propose", { resale: "10000", floor: "7500", direct: "3500", note: "Avaliação padrão" }),
+   advance(admin, id, "propose", { resale: "10000", floor: "7500", direct: "3500", note: "Avaliação padrão" }),
+   advance(admin, id, "propose", { resale: "10000", floor: "7500", direct: "3500", note: "Avaliação padrão" }),
+  ]);
+  expect(await rows("SELECT version FROM proposals WHERE submission_id=$1", [id])).toHaveLength(1);
+  expect(await rows("SELECT action FROM audit WHERE entity_id=$1 AND action='propose'", [id])).toHaveLength(1);
+ });
+ it("aplica 70% de preço mínimo e 25% de compra direta quando omitidos e preserva edições manuais", async () => {
+  const id = (await one<{ id: string }>(`INSERT INTO submissions(owner_id,name,brand,category,size,color,material,condition,description)
+    VALUES($1,'Bolsa Clássica','Marca','Bolsas','M','Caramelo','Couro','Excelente','Bolsa teste') RETURNING id`, [client.id])).id;
+  await advance(admin, id, "propose", { resale: "100000", floor: "", direct: "" });
+  const initial = await one<{ resale: number; floor: number; direct: number }>(
+    "SELECT resale, floor, direct FROM proposals WHERE submission_id=$1 ORDER BY version DESC LIMIT 1",
+    [id],
+  );
+  expect(initial).toEqual({ resale: 100000, floor: 70000, direct: 25000 });
+  await advance(admin, id, "propose", { resale: "100000", floor: "78000", direct: "30000" });
+  const edited = await one<{ resale: number; floor: number; direct: number }>(
+    "SELECT resale, floor, direct FROM proposals WHERE submission_id=$1 ORDER BY version DESC LIMIT 1",
+    [id],
+  );
+  expect(edited).toEqual({ resale: 100000, floor: 78000, direct: 30000 });
+ });
+ it("gera token de recuperação, redefine a senha e invalida reutilização", async () => {
+  const { token } = await createPasswordReset("client@example.test");
+  expect(token).toMatch(/^[a-f0-9]{64}$/);
+  await completePasswordReset(token!, "NovaSenhaSegura2026!");
+  const updated = await one<{ password: string }>("SELECT password FROM users WHERE id=$1", [client.id]);
+  expect(await verifyPassword("NovaSenhaSegura2026!", updated.password)).toBe(true);
+  await expect(completePasswordReset(token!, "OutraSenhaSegura2026!")).rejects.toThrow("inválido ou expirado");
+  await expect(completePasswordReset("0".repeat(64), "OutraSenhaSegura2026!")).rejects.toThrow("inválido ou expirado");
+ });
+});
+
+describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
+ it("aplica percentuais configuráveis de piso e compra direta ao propor valores", async () => {
+  const before = await one<{ value: Record<string, unknown> }>("SELECT value FROM settings WHERE key='commercial'");
+  try {
+   await rows("UPDATE settings SET value = $1 WHERE key='commercial'", [
+    JSON.stringify({ ...before.value, floorBps: 6500, directBps: 3000 }),
+   ]);
+   const sub = await one<{ id: string }>(
+    `INSERT INTO submissions(owner_id,name,brand,category,size,color,material,condition,description)
+     VALUES($1,'Jaqueta Config','Marca','Roupas','M','Preta','Couro','Excelente','Jaqueta teste') RETURNING id`,
+    [client.id],
+   );
+   await advance(admin, sub.id, "propose", { resale: "100000", floor: "", direct: "" });
+   const prop = await one<{ floor: number; direct: number }>(
+    "SELECT floor, direct FROM proposals WHERE submission_id=$1 ORDER BY version DESC LIMIT 1",
+    [sub.id],
+   );
+   expect(prop).toEqual({ floor: 65000, direct: 30000 });
+  } finally {
+   await rows("UPDATE settings SET value = $1 WHERE key='commercial'", [JSON.stringify(before.value)]);
+  }
+ });
+
+ it("concede cashback em DNovoCoin quando atinge o mínimo, ignora abaixo do mínimo e estorna no reembolso", async () => {
+  const promo = await createCashbackPromotion(admin, {
+   name: "Campanha 15%",
+   minAmountCents: 10000,
+   cashbackBps: 1500,
+  });
+  const eligibleProd = (
+   await one<{ id: string }>(
+    `INSERT INTO products(slug,sku,owner_id,name,brand,category,size,color,material,condition,description,initial_price,price,floor,cost,mode,curve,status,demo)
+     VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Vestido Cashback','Marca','Roupas','P','Verde','Seda','Excelente','Teste',12000,12000,8000,4000,'own','[0,500,1000,1500,2000,3000]','available',true)
+     RETURNING id`,
+    [client.id],
+   )
+  ).id;
+  const smallProd = (
+   await one<{ id: string }>(
+    `INSERT INTO products(slug,sku,owner_id,name,brand,category,size,color,material,condition,description,initial_price,price,floor,cost,mode,curve,status,demo)
+     VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Lenço Cashback','Marca','Acessórios','U','Bege','Seda','Excelente','Teste',8000,8000,5000,2000,'own','[0,500,1000,1500,2000,3000]','available',true)
+     RETURNING id`,
+    [client.id],
+   )
+  ).id;
+  await assignProductsCashback(admin, promo.id, [eligibleProd, smallProd]);
+
+  const cbBuyer = await actor("cashback-buyer@example.test", "cliente");
+  await rows("INSERT INTO cart VALUES($1,$2)", [cbBuyer.id, smallProd]);
+  const smallOrderId = await reserve(cbBuyer, address, false);
+  const smallOrder = await one<{ external_amount: number; cashback_amount: number }>(
+   "SELECT external_amount, cashback_amount FROM orders WHERE id=$1",
+   [smallOrderId],
+  );
+  expect(smallOrder.cashback_amount).toBe(0);
+  await confirmPayment(smallOrderId, "cb-small-" + smallOrderId, smallOrder.external_amount, cbBuyer.id);
+  expect((await balances(cbBuyer.id)).promo ?? 0).toBe(0);
+
+  await rows("INSERT INTO cart VALUES($1,$2)", [cbBuyer.id, eligibleProd]);
+  const eligibleOrderId = await reserve(cbBuyer, address, false);
+  const eligibleOrder = await one<{ external_amount: number; cashback_amount: number }>(
+   "SELECT external_amount, cashback_amount FROM orders WHERE id=$1",
+   [eligibleOrderId],
+  );
+  expect(eligibleOrder.cashback_amount).toBe(1800);
+  await confirmPayment(eligibleOrderId, "cb-ok-" + eligibleOrderId, eligibleOrder.external_amount, cbBuyer.id);
+  expect((await balances(cbBuyer.id)).promo).toBe(1800);
+
+  await advanceReturn(cbBuyer, eligibleOrderId, "request", "Devolução para estorno de cashback");
+  await advanceReturn(admin, eligibleOrderId, "inspect", "Conferido em estoque");
+  await advanceReturn(admin, eligibleOrderId, "refund", "");
+  expect((await balances(cbBuyer.id)).promo).toBe(0);
+ });
+
+ it("aplica desconto em DNovoCoin quando coberto integralmente e preserva repasse consignado", async () => {
+  const coinBuyer = await actor("coin-buyer@example.test", "cliente");
+  const consignedProd = (
+   await one<{ id: string }>(
+    `INSERT INTO products(slug,sku,owner_id,name,brand,category,size,color,material,condition,description,initial_price,price,floor,cost,mode,commission_bps,curve,status,demo)
+     VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Bolsa DNovoCoin','Marca','Bolsas','M','Marrom','Couro','Excelente','Teste',20000,20000,14000,0,'consigned',4000,'[0,500,1000,1500,2000,2500]','available',true)
+     RETURNING id`,
+    [client.id],
+   )
+  ).id;
+  await (await database()).transaction((tx) =>
+   transfer(tx, "seed-coin-" + coinBuyer.id, coinBuyer.id, "company", "principal", 18000, "integration"),
+  );
+  await rows("INSERT INTO cart VALUES($1,$2)", [coinBuyer.id, consignedProd]);
+  const coinOrderId = await reserve(coinBuyer, address, true);
+  const coinOrder = await one<{ subtotal: number; external_amount: number }>(
+   "SELECT subtotal, external_amount FROM orders WHERE id=$1",
+   [coinOrderId],
+  );
+  expect(coinOrder).toEqual({ subtotal: 18000, external_amount: 2490 });
+  expect((await balances(coinBuyer.id)).principal).toBe(0);
+
+  await confirmPayment(coinOrderId, "coin-pay-" + coinOrderId, 2490, coinBuyer.id);
+  const payout = await one<{ amount: number }>("SELECT amount FROM payouts WHERE order_id=$1", [coinOrderId]);
+  expect(payout.amount).toBe(12000);
  });
 });

@@ -1,7 +1,7 @@
 import { assertPermission,type User } from "./auth";
 import { database,one,rows } from "./db";
 import type { Order } from "./shop";
-import { audit,transfer } from "./workflow";
+import { audit,balances,transfer } from "./workflow";
 import { isPaymentEnabled,refundMercadoPagoPayment } from "./payments/mercadopago";
 
 export type BuyerReturn = {order_id:string;original_order_status:string;reason:string;tracking:string|null;inspection:string|null;status:string};
@@ -28,6 +28,13 @@ export async function advanceReturn(actor:User,orderId:string,action:string,valu
       const credits=await rows<{account:string;amount:number}>("SELECT account,amount FROM order_credits WHERE order_id=$1",[orderId],tx);
       for(const credit of credits) {
         await transfer(tx,"refund:"+orderId+":"+credit.account,order.user_id,"company",credit.account,credit.amount,orderId);
+      }
+      if((order.cashback_amount??0)>0) {
+        const wallet=await balances(order.user_id,tx);
+        const clawback=Math.min(order.cashback_amount??0,Math.max(0,wallet.promo??0));
+        if(clawback>0) {
+          await transfer(tx,"refund:cashback:"+orderId,order.user_id,"promo","company",clawback,orderId);
+        }
       }
       for(const payout of payouts.filter(payout=>payout.status==="blocked")) {
         await transfer(tx,"refund:payout:"+payout.id,payout.owner_id,"pending","company",payout.amount,orderId);

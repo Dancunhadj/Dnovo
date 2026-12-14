@@ -4,7 +4,8 @@ import { z } from "zod";
 import { currentUser, permitted } from "../../../lib/auth";
 import { one, rows } from "../../../lib/db";
 import type { Order } from "../../../lib/shop";
-import { brl, date } from "../../../domain/rules";
+import { commercial } from "../../../lib/workflow";
+import { brl, centsToCoins, date, formatCoins } from "../../../domain/rules";
 import type { BuyerReturn } from "../../../lib/returns";
 import { isMercadoPagoConfigured, isMercadoPagoSandboxToken, isPaymentEnabled } from "../../../lib/payments/mercadopago";
 import { buyerReturn,orderAction } from "../../actions";
@@ -18,9 +19,12 @@ export default async function OrderPage({params,searchParams}:{params:Promise<{i
   const order=await one<Order & {expired:boolean}>("SELECT *,expires_at<=now() expired FROM orders WHERE id=$1",[id]);
   const owner=order?.user_id===actor.id;
   if(!order||(!owner&&!["orders","ship","finance","inspect"].some(p=>permitted(actor,p)))) notFound();
-  const items=await rows<{name:string;slug:string;price:number}>("SELECT p.name,p.slug,i.price FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=$1",[id]);
-  const credits=await rows<{account:string;amount:number}>("SELECT account,amount FROM order_credits WHERE order_id=$1",[id]);
-  const payouts=permitted(actor,"finance")?await rows<{id:string;amount:number;status:string}>("SELECT id,amount,status FROM payouts WHERE order_id=$1",[id]):[];
+  const [items,credits,payouts,config]=await Promise.all([
+    rows<{name:string;slug:string;price:number}>("SELECT p.name,p.slug,i.price FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=$1",[id]),
+    rows<{account:string;amount:number}>("SELECT account,amount FROM order_credits WHERE order_id=$1",[id]),
+    permitted(actor,"finance")?rows<{id:string;amount:number;status:string}>("SELECT id,amount,status FROM payouts WHERE order_id=$1",[id]):[],
+    commercial(),
+  ]);
   const hidden=(action:string)=><><input type="hidden" name="id" value={id}/><input type="hidden" name="back" value={"/pedidos/"+id}/><input type="hidden" name="action" value={action}/></>;
   const returned=await one<BuyerReturn>("SELECT * FROM buyer_returns WHERE order_id=$1",[id]);
   const expired=order.status==="pending"&&order.expired;
@@ -32,8 +36,9 @@ export default async function OrderPage({params,searchParams}:{params:Promise<{i
     <div className="split"><section className="panel"><Status value={order.status}/>{order.tracking&&<p>Rastreamento: {order.tracking}</p>}
       {items.map(item=><div className="row" key={item.slug}><Link href={"/produto/"+item.slug}>{item.name}</Link><strong>{brl(item.price)}</strong></div>)}
       <div className="row"><span>Frete</span><strong>{brl(order.shipping)}</strong></div>
-      {credits.map(c=><div className="row" key={c.account}><span>{{financial:"Saldo financeiro",principal:"Crédito convertido",promo:"Bônus promocional"}[c.account]}</span><strong>−{brl(c.amount)}</strong></div>)}
+      {credits.map(c=><div className="row" key={c.account}><span>{{financial:"Saldo financeiro",principal:"DNovoCoin convertido",promo:"Bônus & Cashback DNovoCoin"}[c.account]}</span><strong>−{brl(c.amount)}</strong></div>)}
       <div className="row"><span>Total do pagamento</span><strong>{brl(order.external_amount)}</strong></div>
+      {(order.cashback_amount??0)>0&&<div className="row"><span>{order.status==="paid"||order.status==="shipped"||order.status==="delivered"?"Cashback creditado na carteira":"Cashback previsto após pagamento"}</span><strong>+{formatCoins(centsToCoins(order.cashback_amount??0,config.coinRateCents))}</strong></div>}
     </section><div>
       {owner&&order.status==="pending"&&(expired?<section className="panel"><p role="alert">A reserva expirou.</p></section>:order.external_amount===0?<form action={orderAction} className="panel stack">{hidden("pay_credits")}<h3>Pagamento com créditos</h3><p>O valor total deste pedido está coberto pelo seu saldo e créditos.</p><button className="button primary">Confirmar pedido com saldo/créditos</button></form>:<div className="stack">
         {mpConfigured&&<form action={orderAction} className="panel stack">{hidden("pay_mp")}<h3>Pagamento via Mercado Pago {mpSandbox&&<Status value="Teste (Sandbox)"/>}</h3><p>Pague com Pix ou Cartão de crédito no ambiente seguro do Mercado Pago.</p><button className="button primary">Pagar com Mercado Pago</button></form>}

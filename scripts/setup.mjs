@@ -7,8 +7,11 @@ try {
     try { loadEnvFile(file); } catch (error) { if (error.code !== "ENOENT") throw error; }
   }
 
-  if (process.argv.includes("--remote") && !process.env.DATABASE_URL?.trim() && !process.env.MYSQL_HOST?.trim() && !process.env.MYSQL_URL?.trim()) {
-    throw Object.assign(new Error("DATABASE_URL ou MYSQL_HOST ausente."), { code: "DATABASE_URL_MISSING" });
+  if (process.argv.includes("--remote")) {
+    if (!process.env.DATABASE_URL?.trim() && !process.env.MYSQL_HOST?.trim() && !process.env.MYSQL_URL?.trim()) {
+      throw Object.assign(new Error("DATABASE_URL ou MYSQL_HOST ausente."), { code: "DATABASE_URL_MISSING" });
+    }
+    process.env.DNOVO_DEMO = "0";
   }
 
   db = await openDatabase();
