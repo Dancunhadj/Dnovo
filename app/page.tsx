@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Coins, RefreshCw, ScanLine, ShieldCheck, Sparkles, Tag } from "lucide-react";
 import { rows } from "../lib/db";
-import { formatBpsPercent } from "../lib/money";
 import { PRODUCT_SELECT, type Product } from "../lib/shop";
 import { commercial } from "../lib/workflow";
 import { subscribe } from "./actions";
@@ -140,12 +139,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             <span className="coin-banner-kicker">
               <Coins size={15} aria-hidden="true" /> DNOVOCOIN · MOEDA DA COMUNIDADE
             </span>
-            <h2>TROQUE SUA ROUPA SEM USO POR DnovoCoin e use para comprar novas peças com desconto.</h2>
+            <h2>Troque as roupas que você já não usa por DNovoCoin</h2>
             <p>
-              Todas as peças apresentam preço em Real e em DNovoCoin. Ao receber suas trocas em DNovoCoin, você ganha{" "}
-              {formatBpsPercent(config.bonusBps)}% de bônus e compra com{" "}
-              {config.coinDiscountBps > 0 ? `${formatBpsPercent(config.coinDiscountBps)}% de desconto` : "condição exclusiva na comunidade"}.
+              Nesse mês de lançamento receba 10% de bônus sobre o valor da troca em DNovoCoin. Depois, use seu saldo para comprar outras peças com 10% de desconto.
             </p>
+            <p>Todas as peças têm preços em reais e em DNovoCoin.</p>
           </div>
           <div className="coin-banner-actions">
             <Link className="button button-gold" href="/venda">

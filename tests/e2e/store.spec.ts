@@ -8,7 +8,7 @@ test("acervo e filtros em viewport móvel",async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await page.goto("/");
  await expect(page.getByRole("heading",{name:/O extraordinário/})).toBeVisible();
- await expect(page.getByText("TROQUE SUA ROUPA SEM USO POR DnovoCoin e use para comprar novas peças com desconto.")).toBeVisible();
+ await expect(page.getByText("Troque as roupas que você já não usa por DNovoCoin")).toBeVisible();
  await expect(page.getByRole("article").first()).toContainText("DNovoCoin");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
  await page.getByRole("link",{name:"Explorar a loja"}).click();
