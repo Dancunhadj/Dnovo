@@ -2248,3 +2248,144 @@ dd {
     outline: 2px solid Highlight;
   }
 }
+
+/* Logos das marcas */
+.brand-pill {
+  gap: 10px;
+  padding: 6px 18px 6px 6px;
+}
+
+.brand-logo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--white);
+  border: 1px solid var(--line);
+  object-fit: contain;
+  padding: 3px;
+}
+
+.brand-monogram {
+  padding: 0;
+  background: var(--paper);
+  color: var(--olive-dark);
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  font-variant-numeric: lining-nums;
+}
+
+.brand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 16px;
+}
+
+.brand-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 16px;
+  text-align: center;
+  background: #fffdfa;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  transition: border-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+}
+
+.brand-card:hover {
+  border-color: var(--ink);
+  box-shadow: var(--shadow-md);
+}
+
+.brand-card strong {
+  font-family: var(--serif);
+  font-size: 1.05rem;
+}
+
+.brand-card .muted {
+  font-size: 0.8rem;
+}
+
+.brand-admin-list {
+  display: grid;
+  gap: 16px;
+}
+
+.brand-admin-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.2fr) 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.brand-admin-current {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.brand-admin-current h3 {
+  margin: 0 0 4px;
+}
+
+.brand-admin-form {
+  display: grid;
+  gap: 10px;
+}
+
+.brand-admin-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.brand-admin-suggestion {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+}
+
+.brand-admin-suggestion img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--white);
+  object-fit: contain;
+  padding: 4px;
+}
+
+.brand-admin-suggestion label {
+  flex: 1;
+}
+
+.brand-admin-hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.brand-admin-remove {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .brand-admin-row {
+    grid-template-columns: 1fr;
+  }
+}
