@@ -397,3 +397,31 @@ export async function assignCashbackAction(form: FormData) {
   }
   result(path, "ok", "Cashback atualizado nas peças selecionadas.");
 }
+
+export async function brandLogoAction(form: FormData) {
+  let message = "";
+  try {
+    const actor = await user();
+    assertPermission(actor, "settings");
+    const brand = text(1, 200).parse(form.get("brand"));
+    const mode = z.enum(["upload", "suggestion", "remove"]).parse(form.get("mode"));
+    const { fetchSuggestedLogo, processBrandLogo, removeBrandLogo, saveBrandLogo } = await import("../lib/brands");
+    if (mode === "remove") {
+      await removeBrandLogo(brand);
+      message = `Logo de ${brand} removido. O monograma será exibido.`;
+    } else if (mode === "upload") {
+      const file = form.get("logo");
+      if (!(file instanceof File) || file.size === 0) throw new Error("Escolha o arquivo do logo.");
+      await saveBrandLogo(brand, await processBrandLogo(Buffer.from(await file.arrayBuffer())), "upload", actor.id);
+      message = `Logo de ${brand} atualizado.`;
+    } else {
+      const domain = text(3, 120).parse(form.get("domain")).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+      await saveBrandLogo(brand, await fetchSuggestedLogo(domain), "suggestion", actor.id);
+      message = `Sugestão aplicada ao logo de ${brand}.`;
+    }
+    await audit(await database(), actor.id, "brand_logo", "", mode, { brand });
+  } catch (error) {
+    result("/admin/marcas", "erro", fail(error));
+  }
+  result("/admin/marcas", "ok", message);
+}
