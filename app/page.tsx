@@ -34,7 +34,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const visibleProducts = products.slice(0, limit);
 
   return (
-    <>
+    <div className="home">
       <section className="wrap hero-section">
         <div className="hero-modern">
           <div className="hero-modern-copy">
@@ -153,7 +153,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </div>
       </section>
 
-      <section className="wrap section">
+      <section className="wrap section home-new">
         <Notice query={query} />
         <div className="section-head">
           <div>
@@ -163,7 +163,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <TextLink href="/novidades">Ver todas as novidades</TextLink>
         </div>
         {visibleProducts.length ? (
-          <div className="product-grid">
+          <div className={batches === 1 ? "product-grid home-grid-compact" : "product-grid"}>
             {visibleProducts.map((item) => (
               <ProductCard key={item.id} item={item} back="/" coinConfig={config} />
             ))}
@@ -171,8 +171,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         ) : (
           <p>Nenhuma peça disponível no momento.</p>
         )}
+        {batches === 1 && (
+          <div className="pager load-more mobile-only">
+            <Link className="button primary" href="/novidades">
+              Ver todas as novidades
+            </Link>
+          </div>
+        )}
         {products.length > limit && (
-          <div className="pager load-more">
+          <div className={batches === 1 ? "pager load-more desktop-only" : "pager load-more"}>
             <Link className="button primary" href={"/?lote=" + (batches + 1)} scroll={false}>
               Ver mais
             </Link>
@@ -181,7 +188,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         {visibleProducts.some((p) => p.demo) && <p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
       </section>
 
-      <section className="wrap section categories">
+      <section className="wrap section categories home-categories">
         <div className="section-head">
           <div>
             <p className="eyebrow">EXPLORE POR CATEGORIA</p>
@@ -273,6 +280,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           </form>
         </div>
       </section>
-    </>
+    </div>
   );
 }

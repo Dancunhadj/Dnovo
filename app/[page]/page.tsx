@@ -22,6 +22,7 @@ import { Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } f
 import { PasswordInput } from "../password-input";
 import { SubmitButton } from "../submit-button";
 import { Upload } from "../upload";
+import { FiltersToggle } from "../filters-toggle";
 
 const catalog:Record<string,string>={comprar:"Comprar",busca:"Busca",novidades:"Novidades",roupas:"Roupas",bolsas:"Bolsas",calcados:"Calçados",acessorios:"Acessórios",ofertas:"Ofertas",selecoes:"Seleções da curadoria"};
 const info:Record<string,[string,string[]]> = {
@@ -154,9 +155,10 @@ async function Catalog({page,query}:{page:string;query:Record<string,string|unde
   const visibleProducts=products.slice(0,limit);
   const link=(n:number)=>"/"+page+"?"+new URLSearchParams({...Object.fromEntries(Object.entries(query).filter((entry):entry is [string,string]=>typeof entry[1]==="string")) ,pagina:String(n)});
   const hasAdvancedFilters=Boolean(query.marca||query.estado||query.tamanho||query.cor||query.material||query.min||query.max);
+  const activeFilters=[query.categoria,term,query.marca,query.estado,query.tamanho,query.cor,query.material,query.min,query.max,query.ordem&&query.ordem!=="recentes"?query.ordem:""].filter(Boolean).length;
   const hasAnyFilter=Boolean(term||query.categoria||hasAdvancedFilters||(query.ordem&&query.ordem!=="recentes"));
   return <div className="wrap page"><PageTitle kicker="O ACERVO" title={catalog[page]}><p>Explore peças únicas, selecionadas e inspecionadas fisicamente pela curadoria D Novo.</p></PageTitle><Notice query={query}/>
-    <search className="filters-panel"><form><div className="filters-primary"><label>Busca<input name="q" type="search" defaultValue={term} placeholder="Peça ou marca"/></label>
+    <FiltersToggle active={activeFilters}><search className="filters-panel"><form><div className="filters-primary"><label>Busca<input name="q" type="search" defaultValue={term} placeholder="Peça ou marca"/></label>
       <label>Categoria<select name="categoria" defaultValue={category}><option value="">Todas</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
       <label>Ordenar<select name="ordem" defaultValue={sort}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option><option value="desconto">Maior desconto</option></select></label>
       <div className="inline"><button className="button primary">Filtrar</button>{hasAnyFilter&&<Link className="text-link" href={"/"+page}>Limpar filtros</Link>}</div></div>
@@ -164,7 +166,7 @@ async function Catalog({page,query}:{page:string;query:Record<string,string|unde
         <label>Conservação<select name="estado" defaultValue={query.estado??""}><option value="">Todos os estados</option>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
         <label>Marca<input name="marca" defaultValue={query.marca} placeholder="Ex: Acervo 01"/></label>
         {[["tamanho","Tamanho"],["cor","Cor"],["material","Material"],["min","Preço mínimo em R$"],["max","Preço máximo em R$"]].map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={query[key]} type={["min","max"].includes(key)?"number":"text"} min={0}/></label>)}
-      </div></details></form></search>
+      </div></details></form></search></FiltersToggle>
     {visibleProducts.some(p=>p.demo)&&<p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
     {visibleProducts.length?<div className="product-grid">{visibleProducts.map(item=><ProductCard key={item.id} item={item} back={"/"+page} coinConfig={config}/>)}</div>:<Empty>Nenhuma peça corresponde aos filtros.</Empty>}
     {products.length>limit&&<div className="pager load-more"><Link className="button primary" href={link(batches+1)} scroll={false}>Ver mais</Link></div>}

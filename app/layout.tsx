@@ -4,6 +4,8 @@ import { ArrowUpRight, Heart, Search, ShoppingCart, UserRound } from "lucide-rea
 import { currentUser } from "../lib/auth";
 import { one } from "../lib/db";
 import { BrandMark } from "./brand-mark";
+import { MobileMenu } from "./mobile-menu";
+import { NavLink } from "./nav-links";
 import { categoryLinks, siteName } from "./ui";
 import "./style.css";
 
@@ -43,7 +45,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           Ir para conteúdo
         </a>
         <div className="announcement">
-          MODA PREMIUM COM UM NOVO PROPÓSITO <span>•</span> BRECHÓ PREMIUM ON-LINE
+          <span className="announcement-long">MODA PREMIUM COM UM NOVO PROPÓSITO</span>
+          <span className="announcement-dot" aria-hidden="true">•</span> BRECHÓ PREMIUM ON-LINE
         </div>
         <header>
           <div className="header-inner wrap">
@@ -55,11 +58,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </span>
             </Link>
             <nav aria-label="Categorias" className="main-nav">
-              <Link href="/novidades">Novidades</Link>
+              <NavLink href="/novidades">Novidades</NavLink>
               {categoryLinks.map(([name, slug]) => (
-                <Link key={slug} href={"/" + slug}>
+                <NavLink key={slug} href={"/" + slug}>
                   {name}
-                </Link>
+                </NavLink>
               ))}
               <Link className="nav-cta" href="/venda">
                 Venda suas peças <ArrowUpRight size={14} aria-hidden="true" />
@@ -87,6 +90,22 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <span className="utility-label">Carrinho</span>
                 {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
               </Link>
+              <MobileMenu
+                shop={[
+                  { href: "/novidades", label: "Novidades" },
+                  ...categoryLinks.map(([name, slug]) => ({ href: "/" + slug, label: name })),
+                  { href: "/ofertas", label: "Ofertas" },
+                  { href: "/marcas", label: "Marcas" },
+                  { href: "/comprar", label: "Ver todo o acervo" },
+                ]}
+                more={[
+                  { href: "/conta", label: actorName ? "Minha conta" : "Entrar ou criar conta" },
+                  { href: "/favoritos", label: "Favoritos" },
+                  { href: "/como-funciona", label: "Como funciona" },
+                  { href: "/faq", label: "Perguntas frequentes" },
+                  { href: "/sobre", label: "Sobre o D Novo" },
+                ]}
+              />
             </div>
           </div>
         </header>
