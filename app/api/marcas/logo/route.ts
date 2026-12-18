@@ -1,9 +1,12 @@
+import { ensureBrandLogosTable } from "../../../../lib/brands";
 import { one } from "../../../../lib/db";
 
 export async function GET(request: Request) {
   const brand = new URL(request.url).searchParams.get("marca")?.trim() ?? "";
   if (!brand || brand.length > 200) return new Response(null, { status: 404 });
-  const logo = await one<{ data: Uint8Array; mime: string }>("SELECT data,mime FROM brand_logos WHERE brand=$1", [brand]);
+  const logo = await ensureBrandLogosTable()
+    .then(() => one<{ data: Uint8Array; mime: string }>("SELECT data,mime FROM brand_logos WHERE brand=$1", [brand]))
+    .catch(() => undefined);
   if (!logo) return new Response(null, { status: 404 });
   return new Response(new Uint8Array(logo.data), {
     headers: {

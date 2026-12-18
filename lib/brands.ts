@@ -1,6 +1,48 @@
 import sharp from "sharp";
 import { database, rows } from "./db";
 
+const PG_TABLE = `CREATE TABLE IF NOT EXISTS brand_logos (
+  brand text PRIMARY KEY CHECK (length(brand) BETWEEN 1 AND 200),
+  data bytea NOT NULL,
+  mime text NOT NULL,
+  source text NOT NULL DEFAULT 'upload' CHECK (source IN ('upload', 'suggestion')),
+  updated_by uuid REFERENCES users ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE brand_logos ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN REVOKE ALL ON brand_logos FROM anon; END IF;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN REVOKE ALL ON brand_logos FROM authenticated; END IF;
+END $$;`;
+
+const MYSQL_TABLE = `CREATE TABLE IF NOT EXISTS brand_logos (
+  brand VARCHAR(200) PRIMARY KEY,
+  data MEDIUMBLOB NOT NULL,
+  mime VARCHAR(64) NOT NULL,
+  source VARCHAR(16) NOT NULL DEFAULT 'upload',
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+
+const tableCache = globalThis as typeof globalThis & { dnovoBrandLogosTable?: Promise<void> };
+
+/**
+ * Garante a tabela de logos mesmo quando o deploy não rodou as migrações
+ * (o mesmo SQL da migração 011 / MySQL 002, que é idempotente).
+ */
+export function ensureBrandLogosTable() {
+  tableCache.dnovoBrandLogosTable ??= (async () => {
+    const db = (await database()) as Awaited<ReturnType<typeof database>> & { exec?: (sql: string) => Promise<unknown> };
+    const sql = process.env.MYSQL_URL || process.env.MYSQL_HOST ? MYSQL_TABLE : PG_TABLE;
+    if (typeof db.exec === "function") await db.exec(sql);
+    else await db.query(sql);
+  })().catch((error) => {
+    delete tableCache.dnovoBrandLogosTable;
+    throw error;
+  });
+  return tableCache.dnovoBrandLogosTable;
+}
+
 export const BRAND_LOGO_MAX_BYTES = 2_000_000;
 
 /** Domínios oficiais de marcas comuns em brechó premium, usados para sugerir o logo. */
@@ -85,7 +127,15 @@ export function brandLogoUrl(brand: string, version: string | number) {
 /** Mapa marca -> versão (timestamp) dos logos cadastrados. */
 export async function brandLogoVersions(brands?: string[]) {
   if (brands && !brands.length) return new Map<string, string>();
-  const list = await rows<{ brand: string; updated_at: Date | string }>("SELECT brand,updated_at FROM brand_logos");
+  let list: { brand: string; updated_at: Date | string }[];
+  try {
+    await ensureBrandLogosTable();
+    list = await rows<{ brand: string; updated_at: Date | string }>("SELECT brand,updated_at FROM brand_logos");
+  } catch (error) {
+    // Sem logos, as páginas mostram o monograma: nunca derrubar a vitrine por isso.
+    console.error("[dnovo:brand-logos]", (error as { code?: string })?.code ?? "UNKNOWN");
+    return new Map<string, string>();
+  }
   const wanted = brands ? new Set(brands) : null;
   return new Map(
     list.filter((l) => !wanted || wanted.has(l.brand)).map((l) => [l.brand, String(new Date(l.updated_at).getTime())]),
@@ -126,6 +176,7 @@ export async function fetchSuggestedLogo(domain: string) {
 }
 
 export async function saveBrandLogo(brand: string, logo: { data: Buffer; mime: string }, source: "upload" | "suggestion", userId: string) {
+  await ensureBrandLogosTable();
   const db = await database();
   await db.transaction(async (tx) => {
     await tx.query("DELETE FROM brand_logos WHERE brand=$1", [brand]);
@@ -134,5 +185,6 @@ export async function saveBrandLogo(brand: string, logo: { data: Buffer; mime: s
 }
 
 export async function removeBrandLogo(brand: string) {
+  await ensureBrandLogosTable();
   await rows("DELETE FROM brand_logos WHERE brand=$1", [brand]);
 }
