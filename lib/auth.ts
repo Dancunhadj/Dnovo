@@ -36,8 +36,8 @@ export async function endSession() {
 }
 const rolePermissions: Record<Role,readonly string[]> = {
   cliente:[], avaliador:["review"], estoque:["receive","inspect","ship"], comercial:["publish","pricing"],
-  financeiro:["finance"], atendimento:["orders"], admin:["review","receive","inspect","ship","publish","pricing","finance","orders","settings"],
-  superadmin:["review","receive","inspect","ship","publish","pricing","finance","orders","settings"],
+  financeiro:["finance"], atendimento:["orders"], admin:["review","receive","inspect","ship","publish","pricing","finance","orders","settings","catalog"],
+  superadmin:["review","receive","inspect","ship","publish","pricing","finance","orders","settings","catalog"],
 };
 export function permitted(user:User, permission:string) {
   return rolePermissions[user.role].includes(permission);
@@ -61,7 +61,8 @@ export async function createPasswordReset(email: string): Promise<{ token?: stri
   await rows("INSERT INTO password_resets(token,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [digest(token), account.id]);
   const siteUrl = (process.env.DNOVO_SITE_URL?.trim() || "https://dnovo.com.br").replace(/\/+$/, "");
   const resetUrl = `${siteUrl}/recuperar-senha?token=${token}`;
-  void sendMail({
+  // Aguarda o envio para que o processo não descarte o e-mail e falhas apareçam nos logs.
+  const mail = await sendMail({
     to: account.email,
     subject: "D Novo — Recuperação de senha",
     text: [
@@ -74,6 +75,7 @@ export async function createPasswordReset(email: string): Promise<{ token?: stri
       "Se você não solicitou esta alteração, ignore este e-mail.",
     ].join("\n"),
   });
+  if (!mail.sent) console.error("[dnovo:auth] E-mail de recuperação de senha não enviado.", { reason: mail.reason });
   return { token };
 }
 export async function completePasswordReset(token: string, newPassword: string) {
