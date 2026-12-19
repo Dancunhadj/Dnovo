@@ -21,7 +21,11 @@ function fail(error:unknown) {
   return "Não foi possível concluir a operação. Tente novamente.";
 }
 function safeRoute(path:string) { return /^\/(?!\/)[a-z0-9/.-]*$/i.test(path)?path:"/conta"; }
-function result(path:string,key:string,message:string):never { redirect(safeRoute(path)+"?"+new URLSearchParams({[key]:message})); }
+function result(path:string,key:string,message:string):never {
+  const [base,query=""]=path.split("?");
+  const params=new URLSearchParams(query); params.delete("ok"); params.delete("erro"); params.set(key,message);
+  redirect(safeRoute(base)+"?"+params);
+}
 
 export async function authenticate(form:FormData) {
   const register=form.get("mode")==="register";
@@ -429,7 +433,8 @@ export async function brandLogoAction(form: FormData) {
 
 export async function productEditAction(form: FormData) {
   const id = uuid.parse(form.get("id"));
-  const back = "/admin/produtos/" + id;
+  const requested = String(form.get("back") ?? "");
+  const back = requested.startsWith("/admin/produtos") ? requested : "/admin/produtos/" + id;
   try {
     const actor = await user();
     const fields = z.object({

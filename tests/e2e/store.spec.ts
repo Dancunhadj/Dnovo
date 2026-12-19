@@ -151,7 +151,19 @@ test("super admin edita peça e catálogo filtra por gênero e item",async({page
  await page.goto("/comprar?genero=Masculino&item=Casacos+e+jaquetas");
  await expect(page.getByRole("article").filter({hasText:"Trench coat editado E2E"})).toContainText("650,00");
  const admin=await (await browser.newContext()).newPage();
- await login(admin,"admin@demo.dnovo.test");
+ await login(admin,"comercial@demo.dnovo.test");
  await admin.goto("/admin/produtos");
  await expect(admin.getByRole("heading",{name:"Página indisponível"})).toBeVisible();
+});
+test("admin edita peça direto na tabela de anunciadas",async({page})=>{
+ await login(page,"admin@demo.dnovo.test");
+ await page.goto("/admin/produtos?q=Mocassim");
+ const row=page.getByRole("row").filter({has:page.locator('input[value="Mocassim em couro"]')});
+ await row.getByLabel("Nome").fill("Mocassim tabela E2E");
+ await row.getByLabel("Item").selectOption("Mocassins e loafers");
+ await row.getByLabel("Gênero").selectOption("Masculino");
+ await row.getByRole("button",{name:"Salvar"}).click();
+ await expect(page.getByText("Peça atualizada.")).toBeVisible();
+ await expect(page).toHaveURL(/q=Mocassim/);
+ await expect(page.locator('input[value="Mocassim tabela E2E"]')).toBeVisible();
 });

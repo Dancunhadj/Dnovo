@@ -31,7 +31,7 @@ beforeAll(async () => {
   const create = (email: string, role: User["role"]) => one<User>(
     "INSERT INTO users(email,name,password,role) VALUES($1,'Teste','hash',$2) RETURNING id,email,name,role", [email, role]);
   superadmin = await create("super@example.test", "superadmin");
-  admin = await create("admin@example.test", "admin");
+  admin = await create("comercial@example.test", "comercial");
 });
 afterAll(async () => {
   if (!directory) return;
@@ -39,7 +39,7 @@ afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-it("só o Super Admin edita, e o preço manual sobrevive à reprecificação", async () => {
+it("só admin e Super Admin editam, e o preço manual sobrevive à reprecificação", async () => {
   const id = await product("own-1", "own", 45);
   await expect(updateProduct(admin, id, edit(30000))).rejects.toThrow("permissão");
   await updateProduct(superadmin, id, edit(30000));
