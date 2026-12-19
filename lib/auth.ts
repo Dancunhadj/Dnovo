@@ -36,8 +36,8 @@ export async function endSession() {
 }
 const rolePermissions: Record<Role,readonly string[]> = {
   cliente:[], avaliador:["review"], estoque:["receive","inspect","ship"], comercial:["publish","pricing"],
-  financeiro:["finance"], atendimento:["orders"], admin:["review","receive","inspect","ship","publish","pricing","finance","orders","settings"],
-  superadmin:["review","receive","inspect","ship","publish","pricing","finance","orders","settings"],
+  financeiro:["finance"], atendimento:["orders"], admin:["review","receive","inspect","ship","publish","pricing","finance","orders","settings","catalog"],
+  superadmin:["review","receive","inspect","ship","publish","pricing","finance","orders","settings","catalog"],
 };
 export function permitted(user:User, permission:string) {
   return rolePermissions[user.role].includes(permission);

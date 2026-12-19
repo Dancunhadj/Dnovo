@@ -1,5 +1,17 @@
 export const categories = ["Roupas", "Bolsas", "Calçados", "Acessórios"] as const;
 export const shippingCents = 0; // Frete grátis para todos os pedidos (dez/2026).
+export const genders = ["Feminino", "Masculino", "Unissex"] as const;
+export const ageGroups = ["Adulto", "Infantil"] as const;
+/** Itens (subgrupos) de cada categoria. "Outros" garante que nenhuma peça fique sem lugar. */
+export const catalogItems: Record<(typeof categories)[number], readonly string[]> = {
+  Roupas: ["Vestidos","Blusas e camisas","Camisetas e polos","Tricôs e malhas","Calças","Jeans","Saias","Shorts e bermudas","Macacões","Blazers e alfaiataria","Casacos e jaquetas","Moletons","Moda praia","Ternos","Conjuntos","Outros"],
+  Bolsas: ["Bolsa de ombro","Tote / shopper","Transversal (crossbody)","Clutch / festa","Bolsa de mão (top handle)","Mochilas","Pochetes","Bolsas de viagem","Carteiras e porta-cartões","Nécessaires","Outros"],
+  Calçados: ["Tênis","Scarpins","Sandálias","Rasteiras e chinelos","Mules e tamancos","Sapatilhas","Mocassins e loafers","Oxford e sapatos sociais","Botas e coturnos","Espadrilles","Outros"],
+  Acessórios: ["Óculos de sol","Relógios","Joias e bijuterias","Cintos","Lenços e echarpes","Chapéus e bonés","Gravatas","Chaveiros e charms de bolsa","Luvas","Acessórios de cabelo","Outros"],
+};
+export function isCatalogItem(category: string, item: string) {
+  return (catalogItems as Record<string, readonly string[]>)[category]?.includes(item) ?? false;
+}
 export const conditions = ["Novo com etiqueta","Novo sem etiqueta","Excelente","Muito bom","Bom"] as const;
 export const options = {
   direct_cash: "OPÇÃO A — Compra direta em dinheiro",
@@ -134,6 +146,15 @@ export function describeDepreciationCurve(curve: number[], resaleCents?: number,
 export function calculatePrice(initial: number, floor: number, days: number, curve: number[]) {
   const index = [30,60,90,120,180].findIndex((limit) => days <= limit);
   return Math.max(floor, initial - share(initial, curve[index < 0 ? 5 : index]));
+}
+/** Preço inicial que faz a curva de desconto resultar exatamente em `price` hoje, para um preço manual não ser desfeito pela reprecificação. */
+export function initialPriceFor(price: number, days: number, curve: number[]) {
+  const index = [30,60,90,120,180].findIndex((limit) => days <= limit);
+  const bps = curve[index < 0 ? 5 : index] ?? 0;
+  if (bps >= 10000) return price;
+  let initial = Math.max(price, Math.floor(price * 10000 / (10000 - bps)));
+  while (initial - share(initial, bps) < price) initial++;
+  return initial;
 }
 export function splitCredits(subtotal: number, balances: Record<string,number>, promotionalLimit: number) {
   const promo = Math.min(Math.max(0, balances.promo ?? 0), Math.floor(subtotal * promotionalLimit / 10000));
