@@ -260,7 +260,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <div className="chips">
             {brands.map((b) => (
               <Link className="brand-pill" key={b.brand} href={"/comprar?marca=" + encodeURIComponent(b.brand)}>
-                <BrandLogo brand={b.brand} version={logos.get(b.brand)} size={30} />
+                <BrandLogo brand={b.brand} version={logos.get(b.brand)} />
                 <span>{b.brand}</span>
               </Link>
             ))}

@@ -2428,6 +2428,7 @@ body.menu-open {
 
 /* Logos das marcas */
 .brand-pill {
+  border-radius: var(--radius-md);
   gap: 10px;
   padding: 6px 18px 6px 6px;
 }
@@ -2436,7 +2437,8 @@ body.menu-open {
   flex: none;
   display: inline-grid;
   place-items: center;
-  border-radius: 50%;
+  max-width: 100%;
+  border-radius: var(--radius-md);
   background: var(--white);
   border: 1px solid var(--line);
   object-fit: contain;
@@ -2456,7 +2458,7 @@ body.menu-open {
 
 .brand-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
   gap: 16px;
 }
 
@@ -2501,6 +2503,7 @@ body.menu-open {
 
 .brand-admin-current {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   align-items: center;
 }
@@ -2525,14 +2528,15 @@ body.menu-open {
 
 .brand-admin-suggestion {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: end;
 }
 
 .brand-admin-suggestion img {
   flex: none;
-  width: 48px;
-  height: 48px;
+  width: 112px;
+  height: 56px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--white);
@@ -2541,7 +2545,8 @@ body.menu-open {
 }
 
 .brand-admin-suggestion label {
-  flex: 1;
+  min-width: 0;
+  flex: 1 1 150px;
 }
 
 .brand-admin-hint {

@@ -51,7 +51,7 @@ export default async function AdminBrandsPage({ searchParams }: { searchParams: 
               return (
                 <section className="panel brand-admin-row" key={b.brand}>
                   <div className="brand-admin-current">
-                    <BrandLogo brand={b.brand} version={version} size={72} />
+                    <BrandLogo brand={b.brand} version={version} height={80} />
                     <div>
                       <h3>{b.brand}</h3>
                       <p className="muted">
@@ -72,7 +72,7 @@ export default async function AdminBrandsPage({ searchParams }: { searchParams: 
                     <span className="brand-admin-label">Sugestão do site da marca</span>
                     <div className="brand-admin-suggestion">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={suggestionUrl(domain)} alt={"Sugestão de ícone para " + b.brand} width={48} height={48} loading="lazy" referrerPolicy="no-referrer" />
+                      <img src={suggestionUrl(domain)} alt={"Sugestão de ícone para " + b.brand} width={112} height={56} loading="lazy" referrerPolicy="no-referrer" />
                       <label>
                         Site oficial
                         <input name="domain" defaultValue={domain} required inputMode="url" />

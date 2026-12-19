@@ -142,7 +142,7 @@ export async function brandLogoVersions(brands?: string[]) {
   );
 }
 
-/** Converte qualquer imagem estática aceita em um WebP quadrado leve, com fundo transparente. */
+/** Converte qualquer imagem estática aceita em um WebP leve, preservando a proporção original. */
 export async function processBrandLogo(input: Buffer) {
   if (input.length === 0 || input.length > BRAND_LOGO_MAX_BYTES) throw new Error("Envie uma imagem de até 2 MB.");
   try {
@@ -150,7 +150,7 @@ export async function processBrandLogo(input: Buffer) {
     const { format, pages } = await pipeline.metadata();
     if (!format || !["jpeg", "png", "webp", "svg", "gif"].includes(format) || (pages ?? 1) > 1) throw new Error("formato");
     const data = await pipeline
-      .resize(256, 256, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 }, withoutEnlargement: format !== "svg" })
+      .resize(512, 256, { fit: "inside", withoutEnlargement: format !== "svg" })
       .webp({ quality: 90 })
       .toBuffer();
     return { data, mime: "image/webp" };
