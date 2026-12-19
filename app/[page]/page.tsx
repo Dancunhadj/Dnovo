@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CategoryFields } from "../category-fields";
 import { notFound,redirect } from "next/navigation";
 import { currentUser, permitted } from "../../lib/auth";
 import { one, rows } from "../../lib/db";
@@ -14,6 +15,9 @@ import {
   dnovoCoinFromPrice,
   formatCoins,
   shippingCents,
+  ageGroups,
+  catalogItems,
+  genders,
 } from "../../domain/rules";
 import { formatBpsPercent } from "../../lib/money";
 import { PRODUCT_SELECT, type Order, type Product } from "../../lib/shop";
@@ -71,8 +75,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
   if(!actor) redirect("/login");
   if(page==="cadastrar-peca") return <div className="wrap page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Cadastrar uma peça"><p>Inclua fotos da frente, verso, etiquetas e eventuais defeitos.</p></PageTitle><Notice query={query}/>
     <form action={submitPiece} className="panel fields narrow"><label>Nome da peça<input name="name" required/></label>
-    <label>Categoria<select name="category">{categories.map(c=><option key={c}>{c}</option>)}</select></label>
-    {[["subcategory","Subcategoria",false],["brand","Marca",true],["size","Tamanho",true],["color","Cor",true],["material","Material",true],["usage","Tempo de uso",false],["documents","Etiquetas, embalagem e documentos",false]].map(([name,label,required])=><label key={String(name)}>{label}<input name={String(name)} required={Boolean(required)} placeholder={required?"Informe ou escreva “Não sei”":undefined}/></label>)}
+    <CategoryFields/>
+    {[["brand","Marca",true],["size","Tamanho",true],["color","Cor",true],["material","Material",true],["usage","Tempo de uso",false],["documents","Etiquetas, embalagem e documentos",false]].map(([name,label,required])=><label key={String(name)}>{label}<input name={String(name)} required={Boolean(required)} placeholder={required?"Informe ou escreva “Não sei”":undefined}/></label>)}
     <label>Estado de conservação<select name="condition">{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
     <label className="span-2">Descrição<textarea name="description" required minLength={4}/></label><label className="span-2">Defeitos ou sinais de uso<textarea name="defects"/></label><Upload/>
     <button className="button primary span-2">Enviar para avaliação</button></form></div>;
@@ -124,7 +128,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
       canOrders?rows<Order>("SELECT id,status,subtotal,created_at FROM orders ORDER BY created_at DESC LIMIT 100"):[],
       one<{own:number;consigned:number;sold:number}>(`SELECT count(*) FILTER(WHERE mode='own' AND status='available')::int own,count(*) FILTER(WHERE mode='consigned' AND status='available')::int consigned,count(*) FILTER(WHERE status='sold')::int sold FROM products`),
     ]);
-    return <div className="wrap page"><PageTitle kicker="OPERAÇÃO" title="Painel administrativo"/><Notice query={query}/><div className="account-layout"><nav className="side" aria-label="Operação">{canPieces&&<a href="#avaliacoes">Aquisição e estoque</a>}{canOrders&&<a href="#pedidos">Pedidos e repasses</a>}{permitted(actor,"pricing")&&<Link href="/admin/liquidacoes">Liquidações</Link>}{permitted(actor,"pricing")&&<Link href="/admin/cashback">Promoções de cashback</Link>}{permitted(actor,"finance")&&<Link href="/admin/financeiro">Financeiro</Link>}{permitted(actor,"finance")&&<Link href="/admin/saques">Saques</Link>}{permitted(actor,"settings")&&<Link href="/admin/marcas">Logos das marcas</Link>}{permitted(actor,"settings")&&<Link href="/admin/configuracoes">Configurações e DNovoCoin</Link>}<Link href="/conta">Minha conta</Link></nav><div>
+    return <div className="wrap page"><PageTitle kicker="OPERAÇÃO" title="Painel administrativo"/><Notice query={query}/><div className="account-layout"><nav className="side" aria-label="Operação">{canPieces&&<a href="#avaliacoes">Aquisição e estoque</a>}{canOrders&&<a href="#pedidos">Pedidos e repasses</a>}{permitted(actor,"pricing")&&<Link href="/admin/liquidacoes">Liquidações</Link>}{permitted(actor,"pricing")&&<Link href="/admin/cashback">Promoções de cashback</Link>}{permitted(actor,"finance")&&<Link href="/admin/financeiro">Financeiro</Link>}{permitted(actor,"finance")&&<Link href="/admin/saques">Saques</Link>}{permitted(actor,"catalog")&&<Link href="/admin/produtos">Produtos (editar peças)</Link>}{permitted(actor,"settings")&&<Link href="/admin/marcas">Logos das marcas</Link>}{permitted(actor,"settings")&&<Link href="/admin/configuracoes">Configurações e DNovoCoin</Link>}<Link href="/conta">Minha conta</Link></nav><div>
       <div className="metrics">{[["Estoque próprio",stats.own],["Consignado",stats.consigned],["Peças vendidas",stats.sold]].map(([name,value])=><div className="panel" key={name}>{name}<strong>{value}</strong></div>)}</div>
       {permitted(actor,"pricing")&&<form action={runPrices}><button className="button">Executar curva de preços</button></form>}
       {canPieces&&<section className="panel" id="avaliacoes"><h3>Aquisição e estoque</h3>{pieces.length?pieces.map(p=><div className="row" key={p.id}><Link href={"/pecas/"+p.id}>{p.name} · {p.brand}</Link><Status value={p.status}/></div>):<Empty>Nenhuma peça em avaliação.</Empty>}</section>}
@@ -141,6 +145,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
 async function Catalog({page,query}:{page:string;query:Record<string,string|undefined>}) {
   const category=catalog[page]&&categories.find(c=>c===catalog[page])||query.categoria||"";
   const term=(query.q??"").slice(0,100);
+  const gender=genders.find(g=>g===query.genero)??"";
+  const ageGroup=ageGroups.find(a=>a===query.faixa)??"";
+  const itemFilter=(query.item??"").slice(0,100);
   const sort=query.ordem??"recentes";
   const ordering=sort==="menor"?"p.price ASC":sort==="maior"?"p.price DESC":sort==="desconto"?"(p.initial_price-p.price)::numeric/p.initial_price DESC":"p.published_at DESC";
   const batches=Math.min(100,Math.max(1,Math.floor(Number(query.pagina)||1)));
@@ -150,20 +157,24 @@ async function Catalog({page,query}:{page:string;query:Record<string,string|unde
       AND ($3='' OR p.brand=$3) AND ($4='' OR p.condition=$4) AND ($5='' OR p.size ILIKE $5) AND ($6='' OR p.color ILIKE $6) AND ($7='' OR p.material ILIKE $7)
       AND (NOT $8::boolean OR p.price<p.initial_price) AND (NOT $9::boolean OR p.featured)
       AND ($10::integer=0 OR p.price >= $10) AND ($11::integer=0 OR p.price <= $11)
+      AND ($13='' OR p.gender=$13 OR ($13<>'Unissex' AND p.gender='Unissex')) AND ($14='' OR p.age_group=$14) AND ($15='' OR p.item=$15)
       ORDER BY ${ordering},p.id LIMIT $12`,
-      [category,term,query.marca??"",query.estado??"",query.tamanho??"",query.cor??"",query.material??"",page==="ofertas",page==="selecoes",priceFilter(query.min),priceFilter(query.max),limit+1]),
+      [category,term,query.marca??"",query.estado??"",query.tamanho??"",query.cor??"",query.material??"",page==="ofertas",page==="selecoes",priceFilter(query.min),priceFilter(query.max),limit+1,gender,ageGroup,itemFilter]),
     commercial(),
   ]);
   const visibleProducts=products.slice(0,limit);
   const link=(n:number)=>"/"+page+"?"+new URLSearchParams({...Object.fromEntries(Object.entries(query).filter((entry):entry is [string,string]=>typeof entry[1]==="string")) ,pagina:String(n)});
-  const hasAdvancedFilters=Boolean(query.marca||query.estado||query.tamanho||query.cor||query.material||query.min||query.max);
-  const hasAnyFilter=Boolean(term||query.categoria||hasAdvancedFilters||(query.ordem&&query.ordem!=="recentes"));
+  const hasAdvancedFilters=Boolean(query.item||query.faixa||query.marca||query.estado||query.tamanho||query.cor||query.material||query.min||query.max);
+  const hasAnyFilter=Boolean(term||query.categoria||query.genero||hasAdvancedFilters||(query.ordem&&query.ordem!=="recentes"));
   return <div className="wrap page"><PageTitle kicker="O ACERVO" title={catalog[page]}><p>Explore peças únicas, selecionadas e inspecionadas fisicamente pela curadoria D Novo.</p></PageTitle><Notice query={query}/>
     <search className="filters-panel"><form><div className="filters-primary"><label>Busca<input name="q" type="search" defaultValue={term} placeholder="Peça ou marca"/></label>
       <label>Categoria<select name="categoria" defaultValue={category}><option value="">Todas</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+      <label>Gênero<select name="genero" defaultValue={gender}><option value="">Todos</option>{genders.map(g=><option key={g}>{g}</option>)}</select></label>
       <label>Ordenar<select name="ordem" defaultValue={sort}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option><option value="desconto">Maior desconto</option></select></label>
       <div className="inline"><button className="button primary">Filtrar</button>{hasAnyFilter&&<Link className="text-link" href={"/"+page}>Limpar filtros</Link>}</div></div>
-      <details className="filters-more" open={hasAdvancedFilters}><summary>Mais filtros (marca, conservação, tamanho e preço)</summary><div className="filters-more-grid">
+      <details className="filters-more" open={hasAdvancedFilters}><summary>Mais filtros (item, faixa, marca, conservação, tamanho e preço)</summary><div className="filters-more-grid">
+        <label>Item<select name="item" defaultValue={itemFilter}><option value="">Todos os itens</option>{(category?[category]:categories).map(c=><optgroup key={c} label={c}>{(catalogItems as Record<string,readonly string[]>)[c]?.map(i=><option key={c+i} value={i}>{i}</option>)}</optgroup>)}</select></label>
+        <label>Faixa<select name="faixa" defaultValue={ageGroup}><option value="">Adulto e infantil</option>{ageGroups.map(a=><option key={a}>{a}</option>)}</select></label>
         <label>Conservação<select name="estado" defaultValue={query.estado??""}><option value="">Todos os estados</option>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
         <label>Marca<input name="marca" defaultValue={query.marca} placeholder="Ex: Acervo 01"/></label>
         {[["tamanho","Tamanho"],["cor","Cor"],["material","Material"],["min","Preço mínimo em R$"],["max","Preço máximo em R$"]].map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={query[key]} type={["min","max"].includes(key)?"number":"text"} min={0}/></label>)}

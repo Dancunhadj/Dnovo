@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Coins, Heart, ScanLine, ShieldCheck, ShoppingCart, Sparkles, Truck } from "lucide-react";
 import { one, rows } from "../../../lib/db";
-import { currentUser } from "../../../lib/auth";
+import { currentUser, permitted } from "../../../lib/auth";
 import { formatBpsPercent } from "../../../lib/money";
 import { PRODUCT_SELECT, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
@@ -52,6 +52,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
         <span>{item.category}</span>
       </nav>
       <Notice query={query} />
+      {viewer && permitted(viewer, "catalog") && <p><Link className="button" href={"/admin/produtos/" + item.id}>Editar peça</Link></p>}
       <div className="detail">
         {item.image ? (
           <a className="detail-photo" href={item.image} aria-label="Abrir fotografia em tamanho maior">
@@ -97,12 +98,15 @@ export default async function ProductPage({ params, searchParams }: Params) {
           <dl className="spec-grid">
             {[
               ["Categoria", item.category],
+              ["Item", item.item],
+              ["Gênero", item.gender],
+              ["Faixa", item.age_group],
               ["Tamanho", item.size],
               ["Cor", item.color],
               ["Material", item.material],
               ["Conservação", item.condition],
               ["Código", item.sku],
-            ].map(([k, v]) => (
+            ].filter(([k, v]) => v || !["Item", "Gênero", "Faixa"].includes(k)).map(([k, v]) => (
               <div className="spec-tile" key={k}>
                 <dt>{k}</dt>
                 <dd>{v || "Não informado"}</dd>

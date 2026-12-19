@@ -31,6 +31,8 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await seller.goto("/cadastrar-peca");
  await seller.getByLabel("Nome da peça").fill(name);
  for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"],["Descrição","Blazer de linho em excelente estado."]]) await seller.getByLabel(label,{exact:true}).fill(value);
+ await seller.getByLabel(/^Item/).selectOption("Blazers e alfaiataria");
+ await seller.getByLabel(/^Gênero/).selectOption("Feminino");
  await seller.getByLabel("Fotografias").setInputFiles("public/images/piece-2.webp");
  await seller.getByRole("button",{name:"Enviar para avaliação"}).click();
  await expect(seller).toHaveURL(/\/pecas\/[a-f0-9-]+$/);
@@ -135,4 +137,21 @@ test("perfil adm acessa abas de configuração e promoções de cashback", async
  await page.getByRole("button", { name: "Criar promoção de cashback" }).click();
  await expect(page.getByText("Promoção de cashback criada.")).toBeVisible();
  await expect(page.getByText("Cashback E2E 15%", { exact: true }).first()).toBeVisible();
+});
+test("super admin edita peça e catálogo filtra por gênero e item",async({page,browser})=>{
+ await login(page,"superadmin@demo.dnovo.test");
+ await page.goto("/produto/acervo-1");
+ await page.getByRole("link",{name:"Editar peça"}).click();
+ await expect(page).toHaveURL(/\/admin\/produtos\/[a-f0-9-]+$/);
+ await page.getByLabel("Nome",{exact:true}).fill("Trench coat editado E2E");
+ await page.getByLabel(/^Gênero/).selectOption("Masculino");
+ await page.getByLabel(/^Preço/).fill("650,00");
+ await page.getByRole("button",{name:"Salvar alterações"}).click();
+ await expect(page.getByText("Peça atualizada.")).toBeVisible();
+ await page.goto("/comprar?genero=Masculino&item=Casacos+e+jaquetas");
+ await expect(page.getByRole("article").filter({hasText:"Trench coat editado E2E"})).toContainText("650,00");
+ const admin=await (await browser.newContext()).newPage();
+ await login(admin,"admin@demo.dnovo.test");
+ await admin.goto("/admin/produtos");
+ await expect(admin.getByRole("heading",{name:"Página indisponível"})).toBeVisible();
 });

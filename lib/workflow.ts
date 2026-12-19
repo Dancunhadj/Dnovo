@@ -14,7 +14,7 @@ import {
 } from "../domain/rules";
 import { notifySubmissionStatus } from "./mailer";
 
-export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; tracking:string; inbound_id:string|null; received_at:string};
+export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; item:string; gender:string; age_group:string; tracking:string; inbound_id:string|null; received_at:string};
 export type Proposal = {id:string; version:number; resale:number; floor:number; direct:number; commission_bps:number; bonus_bps:number; curve:number[]; expires_at:string; expired:boolean; note:string; terms_version:string};
 export type Inspection = {id:string; submission_id:string; operator_id:string; result:string; notes:string; suggested_resale:number|null; created_at:string};
 export type Commercial = {
@@ -196,9 +196,9 @@ export async function advance(user:User,id:string,action:string,data:Record<stri
         if (!item.received_at||!agreement||!proposal||!inspection||!(inspection.result==="approved"||(inspection.result==="divergence"&&proposal.version>1))||!photo) throw new Error("Recebimento, inspeção, contrato e foto são obrigatórios.");
         const mode=agreement.option.startsWith("consign")?"consigned":"own";
         const config=await commercial(tx);
-        await rows(`INSERT INTO products(slug,sku,submission_id,agreement_id,owner_id,name,brand,category,size,color,material,condition,description,image,initial_price,price,floor,cost,mode,commission_bps,curve,status)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$17,$18,$19,$20,'available')`,
-          [id,"DN-"+randomUUID().toUpperCase(),id,agreement.id,item.owner_id,item.name,item.brand,item.category,item.size,item.color,item.material,item.condition,item.description,"/api/fotos/"+photo.id,proposal.resale,Math.max(proposal.floor,mode==="own"?proposal.direct+(agreement.option==="direct_credit"?share(proposal.direct,proposal.bonus_bps):0):0),mode==="own"?proposal.direct+(agreement.option==="direct_credit"?share(proposal.direct,proposal.bonus_bps):0):0,mode,proposal.commission_bps,JSON.stringify(mode==="own"?config.ownCurve:proposal.curve)],tx);
+        await rows(`INSERT INTO products(slug,sku,submission_id,agreement_id,owner_id,name,brand,category,size,color,material,condition,description,image,initial_price,price,floor,cost,mode,commission_bps,curve,status,item,gender,age_group)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$17,$18,$19,$20,'available',$21,$22,$23)`,
+          [id,"DN-"+randomUUID().toUpperCase(),id,agreement.id,item.owner_id,item.name,item.brand,item.category,item.size,item.color,item.material,item.condition,item.description,"/api/fotos/"+photo.id,proposal.resale,Math.max(proposal.floor,mode==="own"?proposal.direct+(agreement.option==="direct_credit"?share(proposal.direct,proposal.bonus_bps):0):0),mode==="own"?proposal.direct+(agreement.option==="direct_credit"?share(proposal.direct,proposal.bonus_bps):0):0,mode,proposal.commission_bps,JSON.stringify(mode==="own"?config.ownCurve:proposal.curve),item.item??"",item.gender??"",item.age_group??""],tx);
         break;
       }
       case "withdraw": {
