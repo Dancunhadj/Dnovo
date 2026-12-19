@@ -5,7 +5,7 @@ import { processUploadedPhotos } from "../lib/images";
 import { completePasswordReset, createPasswordReset, currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
 import { database, one, rows } from "../lib/db";
 import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
-import { confirmPayment, fulfill, initiateMercadoPagoCheckout, reprice, reserve, updateProduct, type Order } from "../lib/shop";
+import { confirmPayment, fulfill, initiateMercadoPagoCheckout, deleteProduct, reprice, reserve, updateProduct, type Order } from "../lib/shop";
 import { ageGroups, categories, conditions, genders, isCatalogItem, share } from "../domain/rules";
 import { sendMail } from "../lib/mailer";
 import { parseProfile, ProfileError } from "../domain/customer";
@@ -460,4 +460,16 @@ export async function productEditAction(form: FormData) {
     result(back, "erro", fail(error));
   }
   result(back, "ok", "Peça atualizada.");
+}
+
+export async function productDeleteAction(form: FormData) {
+  const id = uuid.parse(form.get("id"));
+  let name = "";
+  try {
+    if (form.get("confirm") !== "on") throw new Error("Marque a confirmação para excluir a peça.");
+    name = await deleteProduct(await user(), id);
+  } catch (error) {
+    result("/admin/produtos/" + id, "erro", fail(error));
+  }
+  result("/admin/produtos", "ok", `Peça "${name}" excluída do site.`);
 }

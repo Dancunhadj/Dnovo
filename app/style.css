@@ -2540,3 +2540,6 @@ dd {
 .choice:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
 label.check { display: flex !important; align-items: flex-start; gap: 10px; font-size: 0.9rem; }
 label.check input { width: auto; margin-top: 3px; }
+.danger-zone { border-color: #e3c4bd; }
+.button.danger { background: #9b3b2e; border-color: #9b3b2e; color: #fff; }
+.ficha-photo { position: relative; aspect-ratio: 3 / 4; max-width: 240px; overflow: hidden; border-radius: var(--radius-md); background: var(--sand); margin-bottom: 12px; }
