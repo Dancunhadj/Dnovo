@@ -77,6 +77,16 @@ function isDemoRecipient(email: string) {
   return normalized.endsWith("@demo.dnovo.test") || normalized.endsWith("@example.test");
 }
 
+type MailStatus = { at: string; result: string };
+const mailState = globalThis as typeof globalThis & { dnovoLastMail?: MailStatus };
+function record(result: string) {
+  mailState.dnovoLastMail = { at: new Date().toISOString(), result };
+}
+/** Último resultado de envio (sem destinatário nem conteúdo), exibido em /api/health para diagnóstico. */
+export function lastMailStatus() {
+  return mailState.dnovoLastMail;
+}
+
 export async function sendMail(options: {
   to: string;
   subject: string;
@@ -91,6 +101,7 @@ export async function sendMail(options: {
     console.error("[dnovo:mailer] SMTP não configurado: defina SMTP_USER e SMTP_PASS no servidor. E-mail não enviado.", {
       subject: options.subject,
     });
+    record("erro: SMTP não configurado");
     return { sent: false, reason: "SMTP_NOT_CONFIGURED" as const };
   }
 
@@ -105,8 +116,10 @@ export async function sendMail(options: {
       text: options.text,
       html: options.html,
     });
+    record("enviado");
     return { sent: true as const };
   } catch (error) {
+    record("erro: " + describe(error).replace(/[\w.+-]+@[\w.-]+/g, "<email>").slice(0, 200));
     console.error("[dnovo:mailer] Falha ao enviar e-mail.", {
       subject: options.subject,
       code: (error as { code?: string })?.code,
