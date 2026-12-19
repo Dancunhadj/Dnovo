@@ -2525,6 +2525,21 @@ dd {
 .admin-table .status-reserved { color: var(--gold); }
 .admin-table .status-sold, .admin-table .status-withdrawn { color: var(--taupe); }
 
+/* Ficha do cliente (cadastro e Meus dados) */
+.auth-card.wide { max-width: 760px; }
+.profile-group { border: 0; border-top: 1px solid var(--line); margin: 8px 0 0; padding: 20px 0 0; min-width: 0; }
+.profile-group legend { font-family: var(--serif); font-size: 1.15rem; color: var(--ink); padding: 0 0 12px; float: left; width: 100%; }
+.profile-group legend small { font-family: var(--sans); font-size: 0.8rem; color: var(--taupe); }
+.profile-group legend + * { clear: both; }
+.profile-group.fields legend { grid-column: 1 / -1; padding-bottom: 0; }
+.choice-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { display: inline-flex !important; align-items: center; gap: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--white); font-size: 0.88rem; cursor: pointer; position: relative; transition: background 0.15s, border-color 0.15s; }
+.choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.choice.on { background: var(--olive-dark); border-color: var(--olive-dark); color: var(--white); }
+.choice:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
+.choice:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+label.check { display: flex !important; align-items: flex-start; gap: 10px; font-size: 0.9rem; }
+label.check input { width: auto; margin-top: 3px; }
 .danger-zone { border-color: #e3c4bd; }
 .button.danger { background: #9b3b2e; border-color: #9b3b2e; color: #fff; }
 .ficha-photo { position: relative; aspect-ratio: 3 / 4; max-width: 240px; overflow: hidden; border-radius: var(--radius-md); background: var(--sand); margin-bottom: 12px; }

@@ -24,8 +24,17 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  const name="Blazer circular "+Date.now();
  await seller.goto("/cadastro");
  await seller.getByLabel("Seu nome").fill("Cliente Playwright");
- await seller.getByLabel("E-mail").fill("client-"+Date.now()+"@example.test");
+ await seller.getByLabel("E-mail",{exact:true}).fill("client-"+Date.now()+"@example.test");
  await seller.getByLabel("Senha",{exact:true}).fill("SenhaDeTeste2026!");
+ await seller.getByLabel("Telefone / WhatsApp").fill("(11) 98765-4321");
+ await seller.getByLabel("CPF").fill("529.982.247-25");
+ await seller.getByLabel("Sexo").selectOption("Feminino");
+ await seller.getByLabel("Data de nascimento").fill("1990-05-10");
+ await seller.getByLabel("CEP").fill("01310-100");
+ await seller.getByLabel("Estado").selectOption("SP");
+ for(const [label,value] of [["Rua","Av. Paulista"],["Número","1000"],["Bairro","Bela Vista"],["Cidade","São Paulo"]]) await seller.getByLabel(label,{exact:true}).fill(value);
+ for(const option of ["Clássico","Chanel","Gucci","Prada","Bolsas"]) await seller.locator("label.choice",{hasText:new RegExp("^"+option+"$")}).click();
+ await seller.getByLabel("Você quer").selectOption("Comprar e vender");
  await seller.getByRole("button",{name:"Criar minha conta"}).click();
  await expect(seller).toHaveURL(/\/conta$/);
  await seller.goto("/cadastrar-peca");

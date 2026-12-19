@@ -16,8 +16,8 @@ export function database() {
   return cache.dnovoDatabase;
 }
 /**
- * Garante as colunas de gênero, faixa e item mesmo quando o deploy não rodou as migrações
- * (mesmo SQL da migração 012 / MySQL 003). Não bloqueia o site se falhar.
+ * Garante as colunas de gênero, faixa e item e a ficha do cliente mesmo quando o deploy não rodou as migrações
+ * (mesmo SQL das migrações 012-013 / MySQL 003-004). Não bloqueia o site se falhar.
  */
 async function ensureCatalogColumns(db: Database) {
   try {
@@ -27,10 +27,12 @@ async function ensureCatalogColumns(db: Database) {
     };
     if (process.env.MYSQL_HOST || process.env.MYSQL_URL) {
       const found = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='products' AND column_name='item'");
-      if (Number(found.rows[0]?.n) > 0) return;
-      await run(await readFile(resolve("mysql/migrations/003_catalog_fields.sql"), "utf8"));
+      if (Number(found.rows[0]?.n) === 0) await run(await readFile(resolve("mysql/migrations/003_catalog_fields.sql"), "utf8"));
+      const profile = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='users' AND column_name='profile'");
+      if (Number(profile.rows[0]?.n) === 0) await run(await readFile(resolve("mysql/migrations/004_customer_profile.sql"), "utf8"));
     } else {
       await run(await readFile(resolve("supabase/migrations/012_catalog_fields.sql"), "utf8"));
+      await run(await readFile(resolve("supabase/migrations/013_customer_profile.sql"), "utf8"));
     }
   } catch (error) {
     console.error("[dnovo:db] Não foi possível garantir as colunas do catálogo.", error);
