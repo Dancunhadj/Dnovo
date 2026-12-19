@@ -1,11 +1,13 @@
 "use client";
 import { useState } from "react";
-import { ageGroups, catalogItems, categories, genders } from "../domain/rules";
+import { ageGroups, genders } from "../domain/rules";
+import type { Catalog } from "../lib/catalog";
 
 /** Categoria, item (subgrupo da categoria), gênero e faixa. A lista de itens acompanha a categoria escolhida. */
-export function CategoryFields({ category = categories[0], item = "", gender = "", ageGroup = "Adulto" }: { category?: string; item?: string; gender?: string; ageGroup?: string }) {
-  const [current, setCurrent] = useState(category);
-  const items = (catalogItems as Record<string, readonly string[]>)[current] ?? [];
+export function CategoryFields({ catalog, category, item = "", gender = "", ageGroup = "Adulto" }: { catalog: Catalog; category?: string; item?: string; gender?: string; ageGroup?: string }) {
+  const [current, setCurrent] = useState(category ?? catalog.categories[0]);
+  const items = catalog.items[current] ?? [];
+  const categories = catalog.categories.includes(current) ? catalog.categories : [current, ...catalog.categories];
   return (
     <>
       <label>Categoria<select name="category" value={current} onChange={(e) => setCurrent(e.target.value)}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>

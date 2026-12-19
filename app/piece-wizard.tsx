@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ageGroups, catalogItems, categories, conditions, genders } from "../domain/rules";
+import { ageGroups, conditions, genders } from "../domain/rules";
+import type { Catalog } from "../lib/catalog";
 import { clothingSizes, shoeSizes } from "../domain/customer";
 import { SubmitButton } from "./submit-button";
 import { Upload } from "./upload";
@@ -27,21 +28,21 @@ function Choices({ name, options, value, onPick }: { name: string; options: read
 }
 
 /** Cadastro de peça em etapas: uma pergunta por tela, com revisão no final. Todos os campos ficam no mesmo formulário. */
-export function PieceWizard({ action }: { action: (form: FormData) => void | Promise<void> }) {
+export function PieceWizard({ action, catalog }: { action: (form: FormData) => void | Promise<void>; catalog: Catalog }) {
   const form = useRef<HTMLFormElement>(null);
   const [index, setIndex] = useState(0);
   const [category, setCategory] = useState<string>("");
   const [summary, setSummary] = useState<[string, string, number][]>([]);
   // Escolha única avança sozinha; a última pergunta de escolha (conservação) vem antes das fotos, então nunca pula a revisão.
   const pick = () => { const from = index; setTimeout(() => setIndex((i) => (i === from ? i + 1 : i)), 220); };
-  const items = (catalogItems as Record<string, readonly string[]>)[category] ?? [];
+  const items = catalog.items[category] ?? [];
   const sizes = category === "Calçados" ? shoeSizes : category === "Roupas" ? clothingSizes : [];
 
   const steps: Step[] = [
     { id: "name", title: "Qual é o nome da peça?", hint: "Ex.: Blazer de linho cru, Bolsa Speedy 30.", render: () => <input name="name" aria-label="Nome da peça" required minLength={2} autoComplete="off" /> },
     { id: "gender", title: "Para qual gênero?", render: () => <Choices name="gender" options={genders} onPick={pick} /> },
     { id: "age_group", title: "É adulto ou infantil?", render: () => <Choices name="age_group" options={ageGroups} onPick={pick} /> },
-    { id: "category", title: "Qual a categoria?", render: () => <Choices name="category" options={categories} onPick={(v) => { setCategory(v); pick(); }} /> },
+    { id: "category", title: "Qual a categoria?", render: () => <Choices name="category" options={catalog.categories} onPick={(v) => { setCategory(v); pick(); }} /> },
     { id: "item", title: "E qual o tipo de item?", hint: category ? `Itens de ${category}.` : undefined, render: () => <div key={category}><Choices name="item" options={items} onPick={pick} /></div> },
     { id: "brand", title: "Qual a marca?", hint: "Se não souber, escreva “Não sei”.", render: () => <input name="brand" aria-label="Marca" required autoComplete="off" /> },
     { id: "size", title: "Qual o tamanho?", hint: "Use o que está na etiqueta. Se não houver, escreva “Único”.", render: () => <><input name="size" aria-label="Tamanho" required list="wizard-sizes" autoComplete="off" /><datalist id="wizard-sizes">{sizes.map((s) => <option key={s} value={s} />)}</datalist></> },

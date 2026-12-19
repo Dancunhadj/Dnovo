@@ -6,7 +6,8 @@ import { completePasswordReset, createPasswordReset, currentUser, endSession, ha
 import { database, one, rows } from "../lib/db";
 import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
 import { confirmPayment, fulfill, initiateMercadoPagoCheckout, deleteProduct, reprice, reserve, updateProduct, type Order } from "../lib/shop";
-import { ageGroups, categories, conditions, genders, isCatalogItem, share } from "../domain/rules";
+import { ageGroups, conditions, genders, share } from "../domain/rules";
+import { addCategory, addItem, isCatalogPair, removeCategory, removeItem, renameCategory, renameItem } from "../lib/catalog";
 import { sendMail, testSmtp } from "../lib/mailer";
 import { parseProfile, ProfileError } from "../domain/customer";
 import { parseBrlToCents, parsePercentToBps } from "../lib/money";
@@ -107,8 +108,8 @@ export async function submitPiece(form:FormData) {
   let id:string;
   try {
     const actor=await user();
-    const fields=z.object({name:text(2),category:z.enum(categories),item:text(1,100),gender:z.enum(genders),age_group:z.enum(ageGroups),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
-    if(!isCatalogItem(fields.category,fields.item)) throw new Error("Escolha um item da categoria selecionada.");
+    const fields=z.object({name:text(2),category:text(1,60),item:text(1,100),gender:z.enum(genders),age_group:z.enum(ageGroups),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
+    if(!(await isCatalogPair(fields.category,fields.item))) throw new Error("Escolha um item da categoria selecionada.");
     const images=form.getAll("photos").filter((p):p is File=>p instanceof File&&p.size>0);
     const buffers=await processUploadedPhotos(images,{min:1,max:6});
     id=await (await database()).transaction(async tx=>{
@@ -464,10 +465,10 @@ export async function productEditAction(form: FormData) {
   try {
     const actor = await user();
     const fields = z.object({
-      name: text(2), brand: text(), category: z.enum(categories), item: text(1, 100), gender: z.enum(genders), age_group: z.enum(ageGroups), size: text(1, 40), color: text(0, 80), material: text(0, 120),
+      name: text(2), brand: text(), category: text(1, 60), item: text(1, 100), gender: z.enum(genders), age_group: z.enum(ageGroups), size: text(1, 40), color: text(0, 80), material: text(0, 120),
       condition: z.enum(conditions), description: text(4, 2000),
     }).parse(Object.fromEntries(form));
-    if (!isCatalogItem(fields.category, fields.item)) throw new Error("Escolha um item da categoria selecionada.");
+    if (!(await isCatalogPair(fields.category, fields.item))) throw new Error("Escolha um item da categoria selecionada.");
     const price = parseBrlToCents(form.get("price"));
     await updateProduct(actor, id, { ...fields, price, featured: form.get("featured") === "on" });
   } catch (error) {
@@ -478,14 +479,35 @@ export async function productEditAction(form: FormData) {
 
 export async function productDeleteAction(form: FormData) {
   const id = uuid.parse(form.get("id"));
+  const requested = String(form.get("back") ?? "");
+  const back = requested.startsWith("/admin/produtos") ? requested : "";
   let name = "";
   try {
     if (form.get("confirm") !== "on") throw new Error("Marque a confirmação para excluir a peça.");
     name = await deleteProduct(await user(), id);
   } catch (error) {
-    result("/admin/produtos/" + id, "erro", fail(error));
+    result(back || "/admin/produtos/" + id, "erro", fail(error));
   }
-  result("/admin/produtos", "ok", `Peça "${name}" excluída do site.`);
+  result(back || "/admin/produtos", "ok", `Peça "${name}" excluída do site.`);
+}
+
+export async function catalogAction(form: FormData) {
+  let message = "";
+  try {
+    const actor = await user();
+    const op = String(form.get("op") ?? "");
+    const category = form.get("category");
+    if (op === "add-category") message = `Categoria ${await addCategory(actor, form.get("name"))} criada.`;
+    else if (op === "rename-category") message = `Categoria renomeada para ${await renameCategory(actor, category, form.get("name"))}.`;
+    else if (op === "remove-category") message = `Categoria ${await removeCategory(actor, category)} excluída.`;
+    else if (op === "add-item") message = `Subcategoria ${await addItem(actor, category, form.get("name"))} criada.`;
+    else if (op === "rename-item") message = `Subcategoria renomeada para ${await renameItem(actor, category, form.get("item"), form.get("name"))}.`;
+    else if (op === "remove-item") message = `Subcategoria ${await removeItem(actor, category, form.get("item"))} excluída.`;
+    else throw new Error("Ação inválida.");
+  } catch (error) {
+    result("/admin/categorias", "erro", fail(error));
+  }
+  result("/admin/categorias", "ok", message);
 }
 
 export async function createMemberAction(form: FormData) {

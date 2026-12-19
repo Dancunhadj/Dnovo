@@ -2780,3 +2780,21 @@ label.check input { width: auto; margin-top: 3px; }
   .wizard-actions .button { min-width: 0; flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .wizard-step { animation: none; } .wizard-progress span { transition: none; } }
+
+/* Categorias e subcategorias (admin) */
+.danger-link { color: #9b3b2e; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+.cell-actions form + form { margin-top: 4px; }
+.catalog-admin-add { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 20px; }
+.catalog-admin-add label { flex: 1 1 240px; }
+.catalog-admin-list { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+.catalog-admin-category { display: grid; gap: 12px; align-content: start; }
+.catalog-admin-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.catalog-admin-head .catalog-admin-inline { flex: 1 1 220px; }
+.catalog-admin-title { font-weight: 600; font-size: 1.05rem; }
+.catalog-admin-inline { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; }
+.catalog-admin-inline input:not([type=hidden]) { flex: 1; min-width: 0; }
+.catalog-admin-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.catalog-admin-items li { display: grid; grid-template-columns: 1fr 3ch 4.5rem; gap: 10px; align-items: center; }
+.catalog-admin-items li .muted { text-align: right; }
+.catalog-admin-category .button { padding: 8px 14px; min-height: 0; }
+.catalog-admin-items input { padding-top: 8px; padding-bottom: 8px; }

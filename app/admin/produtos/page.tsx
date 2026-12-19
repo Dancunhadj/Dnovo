@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { currentUser, permitted } from "../../../lib/auth";
 import { rows } from "../../../lib/db";
-import { categories } from "../../../domain/rules";
+import { getCatalog } from "../../../lib/catalog";
 import { Empty, Notice, PageTitle, TextLink } from "../../ui";
 import { ProductRow, type TableProduct } from "./product-row";
 
@@ -17,6 +17,8 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   if (!permitted(actor, "catalog")) notFound();
   const query = await searchParams;
   const term = (query.q ?? "").trim().slice(0, 100);
+  const catalog = await getCatalog();
+  const categories = catalog.categories;
   const category = categories.find((c) => c === query.categoria) ?? "";
   const status = tabs.find(([s]) => s === query.status)?.[0] ?? "available";
   const [items, counts] = await Promise.all([
@@ -36,7 +38,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
     <div className="wrap page admin-table-page">
       <TextLink href="/admin">Painel administrativo</TextLink>
       <PageTitle kicker="ADMINISTRAÇÃO" title="Peças anunciadas">
-        <p>Edite direto na tabela e clique em Salvar na linha. Para cor, material, descrição e histórico de preço, abra a Ficha.</p>
+        <p>Edite direto na tabela e clique em Salvar na linha. Para cor, material, descrição e histórico de preço, abra a Ficha. Categorias e subcategorias ficam em <Link href="/admin/categorias" className="text-link">Categorias</Link>.</p>
       </PageTitle>
       <Notice query={query} />
       <nav className="admin-tabs" aria-label="Situação">
@@ -65,7 +67,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
               </tr>
             </thead>
             <tbody>
-              {items.map((p) => <ProductRow key={p.id + p.price + p.name} p={p} back={back} />)}
+              {items.map((p) => <ProductRow key={p.id + p.price + p.name} p={p} back={back} catalog={catalog} />)}
             </tbody>
           </table>
         </div>
