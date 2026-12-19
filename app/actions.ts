@@ -5,8 +5,8 @@ import { processUploadedPhotos } from "../lib/images";
 import { completePasswordReset, createPasswordReset, currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
 import { database, one, rows } from "../lib/db";
 import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
-import { confirmPayment, fulfill, initiateMercadoPagoCheckout, reprice, reserve, type Order } from "../lib/shop";
-import { categories, conditions, share } from "../domain/rules";
+import { confirmPayment, fulfill, initiateMercadoPagoCheckout, deleteProduct, reprice, reserve, updateProduct, type Order } from "../lib/shop";
+import { ageGroups, categories, conditions, genders, isCatalogItem, share } from "../domain/rules";
 import { sendMail } from "../lib/mailer";
 import { parseBrlToCents, parsePercentToBps } from "../lib/money";
 import { createHash, randomUUID } from "node:crypto";
@@ -21,7 +21,11 @@ function fail(error:unknown) {
   return "Não foi possível concluir a operação. Tente novamente.";
 }
 function safeRoute(path:string) { return /^\/(?!\/)[a-z0-9/.-]*$/i.test(path)?path:"/conta"; }
-function result(path:string,key:string,message:string):never { redirect(safeRoute(path)+"?"+new URLSearchParams({[key]:message})); }
+function result(path:string,key:string,message:string):never {
+  const [base,query=""]=path.split("?");
+  const params=new URLSearchParams(query); params.delete("ok"); params.delete("erro"); params.set(key,message);
+  redirect(safeRoute(base)+"?"+params);
+}
 
 export async function authenticate(form:FormData) {
   const register=form.get("mode")==="register";
@@ -91,12 +95,13 @@ export async function submitPiece(form:FormData) {
   let id:string;
   try {
     const actor=await user();
-    const fields=z.object({name:text(2),category:z.enum(categories),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
+    const fields=z.object({name:text(2),category:z.enum(categories),item:text(1,100),gender:z.enum(genders),age_group:z.enum(ageGroups),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
+    if(!isCatalogItem(fields.category,fields.item)) throw new Error("Escolha um item da categoria selecionada.");
     const images=form.getAll("photos").filter((p):p is File=>p instanceof File&&p.size>0);
     const buffers=await processUploadedPhotos(images,{min:1,max:6});
     id=await (await database()).transaction(async tx=>{
-      const item=await one<{id:string}>(`INSERT INTO submissions(owner_id,name,category,brand,size,color,material,condition,description,details)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,[actor.id,fields.name,fields.category,fields.brand,fields.size,fields.color,fields.material,fields.condition,fields.description,JSON.stringify(Object.fromEntries(["subcategory","usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)])))],tx);
+      const item=await one<{id:string}>(`INSERT INTO submissions(owner_id,name,category,brand,size,color,material,condition,description,details,item,gender,age_group)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[actor.id,fields.name,fields.category,fields.brand,fields.size,fields.color,fields.material,fields.condition,fields.description,JSON.stringify(Object.fromEntries(["usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)]))),fields.item,fields.gender,fields.age_group],tx);
       for(const [index,image] of buffers.entries()) await rows("INSERT INTO photos(submission_id,mime,data,position) VALUES($1,$2,$3,$4)",[item.id,image.mime,image.data,index],tx);
       await audit(tx,actor.id,"submission",item.id,"submitted");
       return item.id;
@@ -396,4 +401,63 @@ export async function assignCashbackAction(form: FormData) {
     result(path, "erro", fail(error));
   }
   result(path, "ok", "Cashback atualizado nas peças selecionadas.");
+}
+
+export async function brandLogoAction(form: FormData) {
+  let message = "";
+  try {
+    const actor = await user();
+    assertPermission(actor, "settings");
+    const brand = text(1, 200).parse(form.get("brand"));
+    const mode = z.enum(["upload", "suggestion", "remove"]).parse(form.get("mode"));
+    const { fetchSuggestedLogo, processBrandLogo, removeBrandLogo, saveBrandLogo } = await import("../lib/brands");
+    if (mode === "remove") {
+      await removeBrandLogo(brand);
+      message = `Logo de ${brand} removido. O monograma será exibido.`;
+    } else if (mode === "upload") {
+      const file = form.get("logo");
+      if (!(file instanceof File) || file.size === 0) throw new Error("Escolha o arquivo do logo.");
+      await saveBrandLogo(brand, await processBrandLogo(Buffer.from(await file.arrayBuffer())), "upload", actor.id);
+      message = `Logo de ${brand} atualizado.`;
+    } else {
+      const domain = text(3, 120).parse(form.get("domain")).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+      await saveBrandLogo(brand, await fetchSuggestedLogo(domain), "suggestion", actor.id);
+      message = `Sugestão aplicada ao logo de ${brand}.`;
+    }
+    await audit(await database(), actor.id, "brand_logo", "", mode, { brand });
+  } catch (error) {
+    result("/admin/marcas", "erro", fail(error));
+  }
+  result("/admin/marcas", "ok", message);
+}
+
+export async function productEditAction(form: FormData) {
+  const id = uuid.parse(form.get("id"));
+  const requested = String(form.get("back") ?? "");
+  const back = requested.startsWith("/admin/produtos") ? requested : "/admin/produtos/" + id;
+  try {
+    const actor = await user();
+    const fields = z.object({
+      name: text(2), brand: text(), category: z.enum(categories), item: text(1, 100), gender: z.enum(genders), age_group: z.enum(ageGroups), size: text(1, 40), color: text(0, 80), material: text(0, 120),
+      condition: z.enum(conditions), description: text(4, 2000),
+    }).parse(Object.fromEntries(form));
+    if (!isCatalogItem(fields.category, fields.item)) throw new Error("Escolha um item da categoria selecionada.");
+    const price = parseBrlToCents(form.get("price"));
+    await updateProduct(actor, id, { ...fields, price, featured: form.get("featured") === "on" });
+  } catch (error) {
+    result(back, "erro", fail(error));
+  }
+  result(back, "ok", "Peça atualizada.");
+}
+
+export async function productDeleteAction(form: FormData) {
+  const id = uuid.parse(form.get("id"));
+  let name = "";
+  try {
+    if (form.get("confirm") !== "on") throw new Error("Marque a confirmação para excluir a peça.");
+    name = await deleteProduct(await user(), id);
+  } catch (error) {
+    result("/admin/produtos/" + id, "erro", fail(error));
+  }
+  result("/admin/produtos", "ok", `Peça "${name}" excluída do site.`);
 }

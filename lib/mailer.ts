@@ -1,14 +1,25 @@
 import nodemailer from "nodemailer";
 import { statusNames } from "../domain/rules";
 
-const smtpHost = process.env.SMTP_HOST;
-const smtpPort = Number(process.env.SMTP_PORT || 465);
-const smtpUser = process.env.SMTP_USER;
-const smtpPass = process.env.SMTP_PASS;
-const smtpFrom = process.env.SMTP_FROM || smtpUser || "site@dnovo.com.br";
+type SmtpConfig = { host: string; port: number; user: string; pass: string; from: string };
 
-function isSmtpConfigured() {
-  return Boolean(smtpHost && smtpUser && smtpPass);
+/** Lê a configuração na hora do envio, para refletir as variáveis do painel da Hostinger. */
+export function smtpConfig(): SmtpConfig | undefined {
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS;
+  if (!user || !pass) return;
+  return {
+    // A caixa de e-mail do domínio fica na Hostinger (MX mx1/mx2.hostinger.com).
+    host: process.env.SMTP_HOST?.trim() || "smtp.hostinger.com",
+    port: Number(process.env.SMTP_PORT || 465),
+    user,
+    pass,
+    from: process.env.SMTP_FROM?.trim() || user,
+  };
+}
+
+export function isSmtpConfigured() {
+  return Boolean(smtpConfig());
 }
 
 function isDemoRecipient(email: string) {
@@ -25,23 +36,32 @@ export async function sendMail(options: {
   if (isDemoRecipient(options.to)) {
     return { sent: false, reason: "DEMO_RECIPIENT" as const };
   }
-  if (!isSmtpConfigured()) {
+  const smtp = smtpConfig();
+  if (!smtp) {
+    console.error("[dnovo:mailer] SMTP não configurado: defina SMTP_USER e SMTP_PASS no servidor. E-mail não enviado.", {
+      subject: options.subject,
+    });
     return { sent: false, reason: "SMTP_NOT_CONFIGURED" as const };
   }
 
   try {
     const transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: smtpPort,
-      secure: smtpPort === 465,
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.port === 465,
       auth: {
-        user: smtpUser,
-        pass: smtpPass,
+        user: smtp.user,
+        pass: smtp.pass,
       },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
     });
 
     await transporter.sendMail({
-      from: `D Novo <${smtpFrom}>`,
+      from: `D Novo <${smtp.from}>`,
+      // O provedor só aceita como remetente de envelope a caixa autenticada.
+      envelope: { from: smtp.user, to: options.to },
       to: options.to,
       subject: options.subject,
       text: options.text,
@@ -50,8 +70,8 @@ export async function sendMail(options: {
     return { sent: true as const };
   } catch (error) {
     console.error("[dnovo:mailer] Falha ao enviar e-mail.", {
-      to: options.to,
       subject: options.subject,
+      code: (error as { code?: string })?.code,
       message: error instanceof Error ? error.message : String(error),
     });
     return { sent: false, reason: "SMTP_ERROR" as const };

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { database,one,rows } from "../../lib/db";
 import { advance,balances,dispatchBatch,transfer } from "../../lib/workflow";
-import { reserve,confirmPayment } from "../../lib/shop";
+import { reserve,confirmPayment,canViewSoldProduct } from "../../lib/shop";
 import { advanceReturn } from "../../lib/returns";
 import { advanceClearance, proposeClearance } from "../../lib/clearances";
 import { assignProductsCashback, createCashbackPromotion } from "../../lib/cashback";
@@ -74,6 +74,17 @@ describe("fluxo persistido",()=>{
   expect(await rows("SELECT amount,status FROM payouts WHERE order_id=$1",[order])).toEqual([{amount:6000,status:"pending"}]);
   expect((await balances(client.id)).pending).toBe(6000);
   await expect(rows("UPDATE ledger SET amount=1 WHERE user_id=$1",[client.id])).rejects.toThrow("imutável");
+ });
+ it("retira a peça paga do carrinho das outras clientes e da vitrine",async()=>{
+  const loser=winner.id===buyerA.id?buyerB:buyerA;
+  expect(await one<{status:string}>("SELECT status FROM products WHERE id=$1",[product])).toEqual({status:"sold"});
+  expect(await rows("SELECT * FROM cart WHERE product_id=$1",[product])).toHaveLength(0);
+  await expect(reserve(loser,address,false)).rejects.toThrow("vazio");
+  expect(await canViewSoldProduct(null,{id:product})).toBe(false);
+  expect(await canViewSoldProduct(loser,{id:product})).toBe(false);
+  expect(await canViewSoldProduct(winner,{id:product})).toBe(true);
+  expect(await canViewSoldProduct(client,{id:product,owner_id:client.id})).toBe(true);
+  expect(await canViewSoldProduct(admin,{id:product})).toBe(true);
  });
  it("reembolsa uma vez, cancela o repasse e restaura cada origem de crédito",async()=>{
   await advanceReturn(winner,order,"request","Cancelamento de compra antes da expedição");
@@ -380,10 +391,10 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
    "SELECT subtotal, external_amount FROM orders WHERE id=$1",
    [coinOrderId],
   );
-  expect(coinOrder).toEqual({ subtotal: 18000, external_amount: 2490 });
+  expect(coinOrder).toEqual({ subtotal: 18000, external_amount: 0 });
   expect((await balances(coinBuyer.id)).principal).toBe(0);
 
-  await confirmPayment(coinOrderId, "coin-pay-" + coinOrderId, 2490, coinBuyer.id);
+  await confirmPayment(coinOrderId, "coin-pay-" + coinOrderId, 0, coinBuyer.id);
   const payout = await one<{ amount: number }>("SELECT amount FROM payouts WHERE order_id=$1", [coinOrderId]);
   expect(payout.amount).toBe(12000);
  });

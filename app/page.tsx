@@ -4,6 +4,8 @@ import { ArrowRight, Coins, RefreshCw, ScanLine, ShieldCheck, Sparkles, Tag } fr
 import { rows } from "../lib/db";
 import { PRODUCT_SELECT, type Product } from "../lib/shop";
 import { commercial } from "../lib/workflow";
+import { brandLogoVersions } from "../lib/brands";
+import { BrandLogo } from "./brand-logo";
 import { subscribe } from "./actions";
 import { categoryLinks, Notice, ProductCard, slogan, TextLink } from "./ui";
 
@@ -26,10 +28,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const query = await searchParams;
   const batches = Math.min(50, Math.max(1, Math.floor(Number(query.lote) || 1)));
   const limit = batches * 12;
-  const [products, brands, config] = await Promise.all([
+  const [products, brands, config, logos] = await Promise.all([
     rows<Product>(`${PRODUCT_SELECT} WHERE p.status='available' ORDER BY p.featured DESC,p.published_at DESC,p.id LIMIT $1`, [limit + 1]),
     rows<{ brand: string }>("SELECT DISTINCT brand FROM products WHERE status='available' ORDER BY brand LIMIT 10"),
     commercial(),
+    brandLogoVersions(),
   ]);
   const visibleProducts = products.slice(0, limit);
 
@@ -257,7 +260,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <div className="chips">
             {brands.map((b) => (
               <Link className="brand-pill" key={b.brand} href={"/comprar?marca=" + encodeURIComponent(b.brand)}>
-                {b.brand}
+                <BrandLogo brand={b.brand} version={logos.get(b.brand)} size={30} />
+                <span>{b.brand}</span>
               </Link>
             ))}
           </div>

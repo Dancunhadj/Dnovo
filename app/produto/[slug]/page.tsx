@@ -2,13 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Coins, Heart, ScanLine, ShieldCheck, ShoppingCart, Sparkles, Truck } from "lucide-react";
 import { one, rows } from "../../../lib/db";
-import { currentUser } from "../../../lib/auth";
+import { currentUser, permitted } from "../../../lib/auth";
 import { formatBpsPercent } from "../../../lib/money";
-import { PRODUCT_SELECT, type Product } from "../../../lib/shop";
+import { PRODUCT_SELECT, canViewSoldProduct, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
 import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
 import { productAction } from "../../actions";
-import { Notice, PieceImage, ProductCard, Status } from "../../ui";
+import { Notice, ProductCard, Status } from "../../ui";
+import { ProductGallery } from "../../product-gallery";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,9 @@ type Params = { params: Promise<{ slug: string }>; searchParams: Promise<Record<
 
 export async function generateMetadata({ params }: Pick<Params, "params">) {
   const { slug } = await params;
-  const item = await one<Product>("SELECT name,description,demo FROM products WHERE slug=$1 AND status<>'withdrawn'", [slug]);
-  return { title: item?.name ?? "Peça indisponível", description: item?.description, ...(item?.demo ? { robots: { index: false, follow: false } } : {}) };
+  const item = await one<Product>("SELECT name,description,demo,status FROM products WHERE slug=$1 AND status<>'withdrawn'", [slug]);
+  if (!item || item.status === "sold") return { title: "Peça indisponível", robots: { index: false, follow: false } };
+  return { title: item.name, description: item.description, ...(item.demo ? { robots: { index: false, follow: false } } : {}) };
 }
 
 export default async function ProductPage({ params, searchParams }: Params) {
@@ -29,15 +31,18 @@ export default async function ProductPage({ params, searchParams }: Params) {
     commercial(),
   ]);
   if (!item) notFound();
+  if (item.status === "sold" && !(await canViewSoldProduct(viewer, item))) notFound();
   const batches = Math.min(50, Math.max(1, Math.floor(Number(query.lote) || 1)));
   const limit = batches * 12;
-  const [saved, related] = await Promise.all([
+  const [saved, related, photos] = await Promise.all([
     viewer ? one("SELECT 1 FROM favorites WHERE product_id=$1 AND user_id=$2", [item.id, viewer.id]) : null,
     rows<Product>(
       `${PRODUCT_SELECT} WHERE p.id<>$2 AND p.status='available' ORDER BY CASE WHEN p.category=$1 THEN 0 ELSE 1 END, p.published_at DESC, p.id LIMIT $3`,
       [item.category, item.id, limit + 1],
     ),
+    item.demo ? [] : rows<{ id: string }>("SELECT id FROM photos WHERE submission_id=(SELECT submission_id FROM products WHERE id=$1) AND stage='submission' ORDER BY position", [item.id]),
   ]);
+  const gallery = [...new Set([item.image, ...photos.map((photo) => "/api/fotos/" + photo.id)].filter((src): src is string => Boolean(src)))];
   const visibleRelated = related.slice(0, limit);
   const href = "/produto/" + slug;
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
@@ -52,16 +57,9 @@ export default async function ProductPage({ params, searchParams }: Params) {
         <span>{item.category}</span>
       </nav>
       <Notice query={query} />
+      {viewer && permitted(viewer, "catalog") && <p><Link className="button" href={"/admin/produtos/" + item.id}>Editar peça</Link></p>}
       <div className="detail">
-        {item.image ? (
-          <a className="detail-photo" href={item.image} aria-label="Abrir fotografia em tamanho maior">
-            <PieceImage src={item.image} name={item.name} priority />
-          </a>
-        ) : (
-          <div className="detail-photo">
-            <PieceImage name={item.name} />
-          </div>
-        )}
+        <ProductGallery images={gallery} name={item.name} />
         <section className="detail-info">
           <p className="eyebrow">{item.brand}</p>
           <h1>{item.name}</h1>
@@ -97,12 +95,15 @@ export default async function ProductPage({ params, searchParams }: Params) {
           <dl className="spec-grid">
             {[
               ["Categoria", item.category],
+              ["Item", item.item],
+              ["Gênero", item.gender],
+              ["Faixa", item.age_group],
               ["Tamanho", item.size],
               ["Cor", item.color],
               ["Material", item.material],
               ["Conservação", item.condition],
               ["Código", item.sku],
-            ].map(([k, v]) => (
+            ].filter(([k, v]) => v || !["Item", "Gênero", "Faixa"].includes(k)).map(([k, v]) => (
               <div className="spec-tile" key={k}>
                 <dt>{k}</dt>
                 <dd>{v || "Não informado"}</dd>
@@ -134,7 +135,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               <ShieldCheck size={16} aria-hidden="true" /> Preço fixo transparente, sem negociação entre usuários
             </span>
             <span>
-              <Truck size={16} aria-hidden="true" /> Frete calculado no checkout · <Link href="/devolucoes">Trocas e devoluções</Link>
+              <Truck size={16} aria-hidden="true" /> Frete grátis · <Link href="/devolucoes">Trocas e devoluções</Link>
             </span>
           </div>
         </section>

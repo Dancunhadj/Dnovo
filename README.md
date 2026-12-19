@@ -54,3 +54,9 @@ No hPanel, configure `DATABASE_URL` com a URI do **Session pooler** da aba **Con
 Se o hPanel permitir editar o comando de build, use `npm run build:hostinger`. Esse comando aplica as migrações versionadas ao PostgreSQL antes de compilar e falha se a URL do banco estiver ausente. Alternativamente, execute `npm run db:setup -- --remote` em um ambiente com a variável de produção e use o comando de build padrão na Hostinger.
 
 Após republicar, consulte `/api/health`. Um `200` confirma acesso à tabela de produtos. Se retornar `503`, procure `[dnovo:health]` ou `[dnovo:db:setup]` nos logs da Hostinger. Os diagnósticos mostram códigos de falha sem a senha ou a URL de conexão.
+
+### E-mail (recuperação de senha e avisos)
+
+Os e-mails saem pela caixa do domínio na Hostinger. Em **hPanel → E-mails**, crie uma caixa (por exemplo `site@dnovo.com.br`) e, nas variáveis de ambiente do site Node.js, defina `SMTP_USER` com o endereço completo da caixa e `SMTP_PASS` com a senha dela. `SMTP_HOST` (padrão `smtp.hostinger.com`), `SMTP_PORT` (padrão `465`) e `SMTP_FROM` (padrão: o próprio `SMTP_USER`) são opcionais. Republique depois de salvar.
+
+`/api/health` mostra `"email":"configurado"` quando as variáveis estão presentes. Se o link de recuperação não chegar, procure `[dnovo:mailer]` nos logs da Hostinger: a mensagem traz o código do erro SMTP (por exemplo `EAUTH` para usuário ou senha incorretos).

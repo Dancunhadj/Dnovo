@@ -2425,3 +2425,283 @@ body.menu-open {
     outline: 2px solid Highlight;
   }
 }
+
+/* Logos das marcas */
+.brand-pill {
+  gap: 10px;
+  padding: 6px 18px 6px 6px;
+}
+
+.brand-logo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--white);
+  border: 1px solid var(--line);
+  object-fit: contain;
+  padding: 3px;
+}
+
+.brand-monogram {
+  padding: 0;
+  background: var(--paper);
+  color: var(--olive-dark);
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  font-variant-numeric: lining-nums;
+}
+
+.brand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 16px;
+}
+
+.brand-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 16px;
+  text-align: center;
+  background: #fffdfa;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  transition: border-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+}
+
+.brand-card:hover {
+  border-color: var(--ink);
+  box-shadow: var(--shadow-md);
+}
+
+.brand-card strong {
+  font-family: var(--serif);
+  font-size: 1.05rem;
+}
+
+.brand-card .muted {
+  font-size: 0.8rem;
+}
+
+.brand-admin-list {
+  display: grid;
+  gap: 16px;
+}
+
+.brand-admin-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.2fr) 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.brand-admin-current {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.brand-admin-current h3 {
+  margin: 0 0 4px;
+}
+
+.brand-admin-form {
+  display: grid;
+  gap: 10px;
+}
+
+.brand-admin-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.brand-admin-suggestion {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+}
+
+.brand-admin-suggestion img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--white);
+  object-fit: contain;
+  padding: 4px;
+}
+
+.brand-admin-suggestion label {
+  flex: 1;
+}
+
+.brand-admin-hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.brand-admin-remove {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .brand-admin-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Financeiro (admin) */
+.finance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.finance-card {
+  display: grid;
+  gap: 6px;
+}
+
+.finance-card span {
+  font-size: 0.8rem;
+  color: var(--dim);
+}
+
+.finance-card strong {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+}
+
+.finance-actions {
+  margin-bottom: 22px;
+}
+
+@media (max-width: 900px) {
+  .finance-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Segunda foto no cartão (hover) */
+.product-photo-alt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.product-photo-alt img {
+  object-fit: cover;
+}
+@media (hover: hover) {
+  .product-photo a:hover .product-photo-alt,
+  .product-photo a:focus-visible .product-photo-alt {
+    opacity: 1;
+  }
+}
+
+/* Galeria da página do produto */
+.detail-gallery {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.detail-photo-count {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(252, 250, 246, 0.92);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.detail-thumbs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.detail-thumbs button {
+  position: relative;
+  flex: 0 0 72px;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+.detail-thumbs button img {
+  object-fit: cover;
+}
+.detail-thumbs button:hover,
+.detail-thumbs button.active {
+  opacity: 1;
+  border-color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .detail-thumbs button {
+    flex-basis: 60px;
+  }
+}
+/* Tabela de peças anunciadas (admin) */
+.wrap.admin-table-page { width: min(1880px, calc(100% - 48px)); }
+.admin-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+.admin-tabs a { padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--radius-pill); text-decoration: none; color: var(--ink); background: var(--white); font-size: 0.9rem; }
+.admin-tabs a span { color: var(--taupe); margin-left: 4px; }
+.admin-tabs a.is-active { background: var(--olive-dark); border-color: var(--olive-dark); color: var(--white); }
+.admin-tabs a.is-active span { color: var(--sand); }
+.admin-table-filters { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 16px; }
+.admin-table-filters label { display: grid; gap: 4px; font-size: 0.85rem; }
+.admin-table-filters input, .admin-table-filters select { min-width: 240px; }
+.admin-table-wrap { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--white); }
+.admin-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.admin-table th { position: sticky; top: 0; z-index: 1; background: var(--paper); text-align: left; font-weight: 600; padding: 10px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.admin-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.admin-table tbody tr:hover { background: var(--surface); }
+.admin-table tr.is-dirty { background: #fbf4e6; }
+.admin-table input:not([type="checkbox"]), .admin-table select { width: 100%; min-width: 120px; padding: 6px 8px; font: inherit; font-size: 0.85rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; }
+.admin-table input:not([type="checkbox"]):hover, .admin-table select:hover, .admin-table input:focus, .admin-table select:focus { border-color: var(--line); background: var(--white); }
+.admin-table input[readonly] { color: var(--taupe); }
+.admin-table .cell-wide { min-width: 240px !important; }
+.admin-table select[name="item"] { min-width: 190px; }
+.admin-table td:nth-child(2) { white-space: nowrap; }
+.admin-table .cell-narrow { min-width: 64px !important; width: 64px; }
+.admin-table .cell-price { min-width: 100px !important; width: 100px; text-align: right; }
+.admin-table .cell-center { text-align: center; }
+.admin-table .cell-photo img, .admin-table .cell-noimg { display: block; width: 44px; height: 44px; object-fit: cover; border-radius: var(--radius-sm); background: var(--sand); }
+.admin-table .cell-actions { white-space: nowrap; }
+.admin-table .cell-actions form { display: inline; margin-right: 8px; }
+.admin-table .cell-actions .button { padding: 6px 12px; }
+.admin-table .cell-actions .button:disabled { opacity: 0.4; cursor: default; }
+.admin-table .cell-status { white-space: nowrap; font-weight: 600; }
+.admin-table .status-available { color: var(--olive); }
+.admin-table .status-reserved { color: var(--gold); }
+.admin-table .status-sold, .admin-table .status-withdrawn { color: var(--taupe); }
+
+.danger-zone { border-color: #e3c4bd; }
+.button.danger { background: #9b3b2e; border-color: #9b3b2e; color: #fff; }
+.ficha-photo { position: relative; aspect-ratio: 3 / 4; max-width: 240px; overflow: hidden; border-radius: var(--radius-md); background: var(--sand); margin-bottom: 12px; }

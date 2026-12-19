@@ -2,14 +2,19 @@ import { database, one, rows, type Queryable } from "./db";
 import { assertPermission, type User } from "./auth";
 import { audit, balances, commercial, transfer } from "./workflow";
 import {
+  brl,
   calculateCoinPriceCents,
   calculateOrderCashback,
   calculatePrice,
+  initialPriceFor,
+  shippingCents,
   share,
   splitCredits,
 } from "../domain/rules";
 import { createCheckoutPreference, isMercadoPagoConfigured, isPaymentEnabled } from "./payments/mercadopago";
 
+/** Status em que a peça ainda aparece para clientes (carrinho e favoritos). Vendidas e retiradas saem da loja. */
+export const SHOPPABLE_SQL = "('available','reserved')";
 export type Product = {
   id: string;
   slug: string;
@@ -17,16 +22,21 @@ export type Product = {
   name: string;
   brand: string;
   category: string;
+  item: string;
+  gender: string;
+  age_group: string;
   size: string;
   color: string;
   material: string;
   condition: string;
   description: string;
   image: string | null;
+  image_alt?: string | null;
   initial_price: number;
   price: number;
   status: string;
   demo: boolean;
+  owner_id?: string | null;
   cashback_promotion_id?: string | null;
   cashback_name?: string | null;
   cashback_min_amount?: number | null;
@@ -35,7 +45,10 @@ export type Product = {
 export const PRODUCT_SELECT = `SELECT p.*,
   cp.name AS cashback_name,
   cp.min_amount AS cashback_min_amount,
-  cp.cashback_bps AS cashback_bps
+  cp.cashback_bps AS cashback_bps,
+  (SELECT concat('/api/fotos/', f.id) FROM photos f
+    WHERE f.submission_id = p.submission_id AND f.stage = 'submission' AND concat('/api/fotos/', f.id) <> p.image
+    ORDER BY f.position LIMIT 1) AS image_alt
   FROM products p
   LEFT JOIN cashback_promotions cp ON cp.id = p.cashback_promotion_id AND cp.active = true`;
 export type Order = {
@@ -66,6 +79,16 @@ type Snapshot = {
   cashback_min_amount?: number | null;
 };
 
+/**
+ * Uma peça vendida sai da loja: só a compradora, a dona da peça (consignação) e a equipe
+ * continuam vendo o anúncio (por exemplo, pelos links do pedido ou da peça cadastrada).
+ */
+export async function canViewSoldProduct(viewer:User|null|undefined,product:{id:string;owner_id?:string|null}) {
+  if(!viewer) return false;
+  if(viewer.role!=="cliente") return true;
+  if(product.owner_id&&product.owner_id===viewer.id) return true;
+  return Boolean(await one("SELECT 1 FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.product_id=$1 AND o.user_id=$2 AND o.status<>'cancelled' LIMIT 1",[product.id,viewer.id]));
+}
 export async function expireSandboxOrders(tx:Queryable) {
   if(!isPaymentEnabled()) return;
   const expired = await rows<{id:string; user_id:string}>(`SELECT id,user_id FROM orders WHERE status='pending' AND expires_at<=now() ORDER BY id FOR UPDATE SKIP LOCKED`,[],tx);
@@ -84,13 +107,17 @@ export async function reserve(user:User,address:object,useCredit:boolean) {
   return (await database()).transaction(async tx=>{
     await expireSandboxOrders(tx);
     await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE",[user.id],tx);
+    // Peças vendidas ou retiradas não podem travar o checkout de quem ainda as tinha no carrinho.
+    await rows(`DELETE FROM cart WHERE user_id=$1 AND product_id IN (SELECT id FROM products WHERE status NOT IN ${SHOPPABLE_SQL})`,[user.id],tx);
     const products = await rows<Snapshot & {status:string}>(`SELECT p.id product_id,p.price,p.mode,p.commission_bps,p.owner_id,p.agreement_id,p.status,
       cp.cashback_bps,cp.min_amount cashback_min_amount
       FROM products p
       JOIN cart c ON c.product_id=p.id
       LEFT JOIN cashback_promotions cp ON cp.id=p.cashback_promotion_id AND cp.active=true
       WHERE c.user_id=$1 ORDER BY p.id FOR UPDATE OF p`,[user.id],tx);
-    if(!products.length || products.some(p=>p.status!=="available" || p.owner_id===user.id)) throw new Error("O carrinho está vazio ou contém uma peça indisponível para compra.");
+    if(!products.length) throw new Error("Seu carrinho está vazio. As peças vendidas foram retiradas da loja.");
+    if(products.some(p=>p.owner_id===user.id)) throw new Error("O carrinho contém uma peça sua, que não pode ser comprada por você.");
+    if(products.some(p=>p.status!=="available")) throw new Error("Uma peça do carrinho está reservada por outra cliente no momento. Remova-a para continuar.");
     const config=await commercial(tx);
     const wallet=useCredit?await balances(user.id,tx):{};
     const rawSubtotal=products.reduce((sum,p)=>sum+p.price,0);
@@ -98,7 +125,7 @@ export async function reserve(user:User,address:object,useCredit:boolean) {
     const coinOnlyCredits=useCredit&&coinSubtotal>0?splitCredits(coinSubtotal,{principal:wallet.principal??0,promo:wallet.promo??0},config.promoLimitBps):null;
     const isFullCoinExchange=Boolean(coinOnlyCredits&&coinOnlyCredits.promo+coinOnlyCredits.principal===coinSubtotal);
     const subtotal=isFullCoinExchange?coinSubtotal:rawSubtotal;
-    const shipping=2490;
+    const shipping=shippingCents;
     const credits=isFullCoinExchange?coinOnlyCredits:useCredit?splitCredits(subtotal,wallet,config.promoLimitBps):null;
     const externalAmount=subtotal+shipping-(credits?credits.promo+credits.principal+credits.financial:0);
     const cashbackAmount=calculateOrderCashback(products,subtotal);
@@ -165,6 +192,8 @@ export async function confirmPayment(orderId:string,eventId:string,amount:number
       const reservation=await one("UPDATE reservations SET active=false WHERE order_id=$1 AND product_id=$2 AND active RETURNING product_id",[orderId,product.product_id],tx);
       if(!reservation) throw new Error("Reserva indisponível.");
       await rows("UPDATE products SET status='sold' WHERE id=$1 AND status='reserved'",[product.product_id],tx);
+      // Peça única: depois de paga, sai do carrinho de todas as outras clientes.
+      await rows("DELETE FROM cart WHERE product_id=$1",[product.product_id],tx);
       if(product.mode==="consigned"&&product.owner_id) {
         const payout=product.price-share(product.price,product.commission_bps);
         if(payout>0) {
@@ -222,5 +251,51 @@ export async function reprice(actorId:string|null) {
       changed++;
     }
     return changed;
+  });
+}
+
+export type ProductEdit = {
+  name: string; brand: string; category: string; item: string; gender: string; age_group: string; size: string; color: string; material: string;
+  condition: string; description: string; price: number; featured: boolean;
+};
+/** Edição completa de uma peça pelo Super Admin. Registra histórico de preço e auditoria. */
+export async function updateProduct(actor: User, id: string, edit: ProductEdit) {
+  assertPermission(actor, "catalog");
+  return (await database()).transaction(async tx => {
+    const item = await one<{ id:string; slug:string; price:number; floor:number; mode:string; status:string; curve:number[]; days:number } & Record<string, unknown>>(
+      `SELECT *, floor(extract(epoch from (now()-published_at))/86400)::integer days FROM products WHERE id=$1 FOR UPDATE`, [id], tx);
+    if (!item) throw new Error("Peça não encontrada.");
+    if (!Number.isInteger(edit.price) || edit.price <= 0) throw new Error("Informe um preço válido.");
+    const priceChanged = edit.price !== item.price;
+    if (priceChanged && item.status !== "available") throw new Error("O preço só pode mudar enquanto a peça está disponível (não reservada nem vendida).");
+    const overrideFloor = actor.role === "superadmin";
+    if (priceChanged && item.mode === "consigned" && edit.price < item.floor && !overrideFloor)
+      throw new Error(`Esta peça é consignada: o preço mínimo do contrato é ${brl(item.floor)}. Só o Super Admin pode vender abaixo dele.`);
+    const floor = item.mode === "own" || overrideFloor ? Math.min(item.floor, edit.price) : item.floor;
+    const initial = priceChanged ? initialPriceFor(edit.price, item.days, item.curve) : null;
+    await rows(`UPDATE products SET name=$2,brand=$3,category=$4,size=$5,color=$6,material=$7,condition=$8,description=$9,featured=$10,
+      floor=$11, price=$12, initial_price=COALESCE($13,initial_price), item=$14, gender=$15, age_group=$16 WHERE id=$1`,
+      [id, edit.name, edit.brand, edit.category, edit.size, edit.color, edit.material, edit.condition, edit.description, edit.featured, floor, edit.price, initial, edit.item, edit.gender, edit.age_group], tx);
+    if (priceChanged) await rows("INSERT INTO price_history(product_id,prior,price,reason) VALUES($1,$2,$3,'manual')", [id, item.price, edit.price], tx);
+    const fields = ["name","brand","category","item","gender","age_group","size","color","material","condition","description","featured","price"] as const;
+    const changes = Object.fromEntries(fields.filter(f => item[f] !== edit[f]).map(f => [f, { before: item[f], after: edit[f] }]));
+    await audit(tx, actor.id, "product", id, "edited", changes);
+    return item.slug;
+  });
+}
+
+/** Exclui a peça do site: sai da loja, do carrinho e dos favoritos. O registro fica para o histórico e a auditoria. */
+export async function deleteProduct(actor: User, id: string) {
+  assertPermission(actor, "catalog");
+  return (await database()).transaction(async tx => {
+    const item = await one<{ status: string; name: string }>("SELECT status,name FROM products WHERE id=$1 FOR UPDATE", [id], tx);
+    if (!item) throw new Error("Peça não encontrada.");
+    if (item.status === "reserved") throw new Error("A peça está reservada em um pedido. Aguarde o pedido terminar ou expirar.");
+    if (item.status === "sold") throw new Error("Peça vendida não pode ser excluída.");
+    await rows("UPDATE products SET status='withdrawn', featured=false WHERE id=$1", [id], tx);
+    await rows("DELETE FROM cart WHERE product_id=$1", [id], tx);
+    await rows("DELETE FROM favorites WHERE product_id=$1", [id], tx);
+    await audit(tx, actor.id, "product", id, "deleted", { name: item.name, from: item.status });
+    return item.name;
   });
 }

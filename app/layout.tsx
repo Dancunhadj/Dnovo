@@ -23,7 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     const actor = await currentUser();
     if (actor) {
       actorName = actor.name.split(" ")[0] || "Conta";
-      const countRow = await one<{ total: number }>("SELECT count(*)::int total FROM cart WHERE user_id=$1", [actor.id]);
+      const countRow = await one<{ total: number }>("SELECT count(*)::int total FROM cart c JOIN products p ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ('available','reserved')", [actor.id]);
       cartCount = countRow?.total ?? 0;
     }
   } catch {
