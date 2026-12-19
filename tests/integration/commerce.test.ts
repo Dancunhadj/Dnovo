@@ -380,10 +380,10 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
    "SELECT subtotal, external_amount FROM orders WHERE id=$1",
    [coinOrderId],
   );
-  expect(coinOrder).toEqual({ subtotal: 18000, external_amount: 2490 });
+  expect(coinOrder).toEqual({ subtotal: 18000, external_amount: 0 });
   expect((await balances(coinBuyer.id)).principal).toBe(0);
 
-  await confirmPayment(coinOrderId, "coin-pay-" + coinOrderId, 2490, coinBuyer.id);
+  await confirmPayment(coinOrderId, "coin-pay-" + coinOrderId, 0, coinBuyer.id);
   const payout = await one<{ amount: number }>("SELECT amount FROM payouts WHERE order_id=$1", [coinOrderId]);
   expect(payout.amount).toBe(12000);
  });

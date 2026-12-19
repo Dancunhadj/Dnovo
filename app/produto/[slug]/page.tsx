@@ -134,7 +134,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               <ShieldCheck size={16} aria-hidden="true" /> Preço fixo transparente, sem negociação entre usuários
             </span>
             <span>
-              <Truck size={16} aria-hidden="true" /> Frete calculado no checkout · <Link href="/devolucoes">Trocas e devoluções</Link>
+              <Truck size={16} aria-hidden="true" /> Frete grátis · <Link href="/devolucoes">Trocas e devoluções</Link>
             </span>
           </div>
         </section>

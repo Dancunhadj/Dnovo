@@ -5,6 +5,7 @@ import {
   calculateCoinPriceCents,
   calculateOrderCashback,
   calculatePrice,
+  shippingCents,
   share,
   splitCredits,
 } from "../domain/rules";
@@ -98,7 +99,7 @@ export async function reserve(user:User,address:object,useCredit:boolean) {
     const coinOnlyCredits=useCredit&&coinSubtotal>0?splitCredits(coinSubtotal,{principal:wallet.principal??0,promo:wallet.promo??0},config.promoLimitBps):null;
     const isFullCoinExchange=Boolean(coinOnlyCredits&&coinOnlyCredits.promo+coinOnlyCredits.principal===coinSubtotal);
     const subtotal=isFullCoinExchange?coinSubtotal:rawSubtotal;
-    const shipping=2490;
+    const shipping=shippingCents;
     const credits=isFullCoinExchange?coinOnlyCredits:useCredit?splitCredits(subtotal,wallet,config.promoLimitBps):null;
     const externalAmount=subtotal+shipping-(credits?credits.promo+credits.principal+credits.financial:0);
     const cashbackAmount=calculateOrderCashback(products,subtotal);
