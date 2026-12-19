@@ -17,7 +17,7 @@ export function database() {
 }
 /**
  * Garante as colunas de gênero, faixa e item e a ficha do cliente mesmo quando o deploy não rodou as migrações
- * (mesmo SQL das migrações 012-013 / MySQL 003-004). Não bloqueia o site se falhar.
+ * e a tabela de notificações de comissão (mesmo SQL das migrações 012-014 / MySQL 003-005). Não bloqueia o site se falhar.
  */
 async function ensureCatalogColumns(db: Database) {
   try {
@@ -30,9 +30,11 @@ async function ensureCatalogColumns(db: Database) {
       if (Number(found.rows[0]?.n) === 0) await run(await readFile(resolve("mysql/migrations/003_catalog_fields.sql"), "utf8"));
       const profile = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='users' AND column_name='profile'");
       if (Number(profile.rows[0]?.n) === 0) await run(await readFile(resolve("mysql/migrations/004_customer_profile.sql"), "utf8"));
+      await run(await readFile(resolve("mysql/migrations/005_commission_notices.sql"), "utf8"));
     } else {
       await run(await readFile(resolve("supabase/migrations/012_catalog_fields.sql"), "utf8"));
       await run(await readFile(resolve("supabase/migrations/013_customer_profile.sql"), "utf8"));
+      await run(await readFile(resolve("supabase/migrations/014_commission_notices.sql"), "utf8"));
     }
   } catch (error) {
     console.error("[dnovo:db] Não foi possível garantir as colunas do catálogo.", error);

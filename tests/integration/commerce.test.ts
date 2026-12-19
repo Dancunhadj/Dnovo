@@ -8,6 +8,8 @@ import { reserve,confirmPayment,canViewSoldProduct } from "../../lib/shop";
 import { advanceReturn } from "../../lib/returns";
 import { advanceClearance, proposeClearance } from "../../lib/clearances";
 import { assignProductsCashback, createCashbackPromotion } from "../../lib/cashback";
+import { markCommissionPaid, pendingCommissions } from "../../lib/commissions";
+import { createMember } from "../../lib/team";
 import { completePasswordReset, createPasswordReset, verifyPassword, type User } from "../../lib/auth";
 
 let folder:string;
@@ -74,6 +76,24 @@ describe("fluxo persistido",()=>{
   expect(await rows("SELECT amount,status FROM payouts WHERE order_id=$1",[order])).toEqual([{amount:6000,status:"pending"}]);
   expect((await balances(client.id)).pending).toBe(6000);
   await expect(rows("UPDATE ledger SET amount=1 WHERE user_id=$1",[client.id])).rejects.toThrow("imutável");
+ });
+ it("gera notificações de comissão na negociação e na venda e permite marcar como paga",async()=>{
+  const notices=await rows<{id:string;kind:string;commission:number;base_amount:number;payee_id:string;status:string}>("SELECT id,kind,commission,base_amount,payee_id,status FROM commission_notices ORDER BY kind");
+  expect(notices.map(n=>[n.kind,n.base_amount,n.commission,n.payee_id,n.status])).toEqual([["negotiation",10000,4000,admin.id,"pending"],["sale",10000,4000,admin.id,"pending"]]);
+  expect(await pendingCommissions()).toEqual({count:2,total:8000});
+  await expect(markCommissionPaid(client,notices[1].id)).rejects.toThrow("permissão");
+  await markCommissionPaid(admin,notices[1].id);
+  await expect(markCommissionPaid(admin,notices[1].id)).rejects.toThrow("já paga");
+  expect((await pendingCommissions()).count).toBe(1);
+ });
+ it("admin cadastra usuários da equipe com nível, nome, e-mail e telefone",async()=>{
+  const created=await createMember(admin,{role:"atendimento",name:"Equipe Nova",email:"equipe@example.test",phone:"11999998888"});
+  expect(await one("SELECT role,name,profile->>'phone' phone FROM users WHERE id=$1",[created.id])).toEqual({role:"atendimento",name:"Equipe Nova",phone:"11999998888"});
+  const token=new URL(created.link).searchParams.get("token")!;
+  await completePasswordReset(token,"SenhaNovaEquipe2026!");
+  await expect(createMember(admin,{role:"superadmin",name:"X",email:"x@example.test",phone:"11999998888"})).rejects.toThrow("nível");
+  await expect(createMember(client,{role:"cliente",name:"X",email:"y@example.test",phone:"11999998888"})).rejects.toThrow("permissão");
+  await expect(createMember(admin,{role:"cliente",name:"X",email:"equipe@example.test",phone:"11999998888"})).rejects.toThrow("Já existe");
  });
  it("retira a peça paga do carrinho das outras clientes e da vitrine",async()=>{
   const loser=winner.id===buyerA.id?buyerB:buyerA;

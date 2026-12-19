@@ -13,6 +13,7 @@ import {
   type Option,
 } from "../domain/rules";
 import { notifySubmissionStatus } from "./mailer";
+import { noticeNegotiation } from "./commissions";
 
 export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; item:string; gender:string; age_group:string; tracking:string; inbound_id:string|null; received_at:string};
 export type Proposal = {id:string; version:number; resale:number; floor:number; direct:number; commission_bps:number; bonus_bps:number; curve:number[]; expires_at:string; expired:boolean; note:string; terms_version:string};
@@ -73,6 +74,7 @@ export function latestInspection(id:string,tx?:Queryable) {
 }
 async function finalize(tx:Queryable, item:Submission, proposal:Proposal, option:Option) {
   await rows("INSERT INTO agreements(submission_id,proposal_id,option) VALUES($1,$2,$3)",[item.id,proposal.id,option],tx);
+  await noticeNegotiation(tx,item,proposal,option);
   if (option==="direct_cash") await transfer(tx,"acquisition:"+item.id,item.owner_id,"company","financial",proposal.direct,item.id);
   if (option==="direct_credit") {
     await transfer(tx,"acquisition:"+item.id,item.owner_id,"company","principal",proposal.direct,item.id);
