@@ -48,7 +48,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
 
   return (
-    <div className="wrap page">
+    <div className="wrap page product-page">
       <nav aria-label="Navegação estrutural" className="breadcrumb muted">
         <Link href="/">Início</Link>
         <span>/</span>
@@ -140,6 +140,20 @@ export default async function ProductPage({ params, searchParams }: Params) {
           </div>
         </section>
       </div>
+      {item.status === "available" && (
+        <form action={productAction} className="mobile-buy-bar" aria-label="Compra rápida">
+          <input type="hidden" name="id" value={item.id} />
+          <input type="hidden" name="back" value={href} />
+          <span className="mobile-buy-price">
+            <strong>{brl(item.price)}</strong>
+            <small>{dnovoCoinFromPrice(item.price, config)}</small>
+          </span>
+          <button className="button primary" name="action" value="add">
+            <ShoppingCart size={17} aria-hidden="true" />
+            Adicionar
+          </button>
+        </form>
+      )}
       {visibleRelated.length > 0 && (
         <section className="section">
           <div className="section-head">

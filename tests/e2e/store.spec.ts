@@ -11,11 +11,20 @@ test("acervo e filtros em viewport móvel",async({page})=>{
  await expect(page.getByText("Troque as roupas que você já não usa por DNovoCoin")).toBeVisible();
  await expect(page.getByRole("article").first()).toContainText("DNovoCoin");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ await page.getByRole("button",{name:"Abrir menu"}).click();
+ await page.getByRole("navigation",{name:"Menu"}).getByRole("link",{name:"Bolsas"}).click();
+ await expect(page).toHaveURL(/\/bolsas$/);
+ await expect(page.getByRole("navigation",{name:"Menu"})).toBeHidden();
+ await page.goto("/");
  await page.getByRole("link",{name:"Explorar a loja"}).click();
+ await expect(page.getByRole("searchbox")).toBeHidden();
+ await page.getByRole("button",{name:"Filtrar e ordenar"}).click();
  await page.getByRole("searchbox").fill("mocassim");
- await page.getByRole("button",{name:"Filtrar"}).click();
+ await page.getByRole("button",{name:"Filtrar",exact:true}).click();
  await expect(page.getByRole("article").first()).toContainText("Mocassim");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ await page.getByRole("article").first().getByRole("link").first().click();
+ await expect(page.getByRole("form",{name:"Compra rápida"})).toBeVisible();
 });
 test("cadastro → consignação → catálogo → sandbox e repasse pendente",async({browser,request,baseURL})=>{
  const seller=await browser.newPage({baseURL});
