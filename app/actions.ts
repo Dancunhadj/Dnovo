@@ -7,7 +7,7 @@ import { database, one, rows } from "../lib/db";
 import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
 import { confirmPayment, fulfill, initiateMercadoPagoCheckout, deleteProduct, reprice, reserve, updateProduct, type Order } from "../lib/shop";
 import { ageGroups, categories, conditions, genders, isCatalogItem, share } from "../domain/rules";
-import { sendMail } from "../lib/mailer";
+import { sendMail, testSmtp } from "../lib/mailer";
 import { parseProfile, ProfileError } from "../domain/customer";
 import { parseBrlToCents, parsePercentToBps } from "../lib/money";
 import { createHash, randomUUID } from "node:crypto";
@@ -226,6 +226,20 @@ export async function runPrices() {
   catch(error) { result("/admin","erro",fail(error)); }
   result("/admin","ok","Preços recalculados.");
 }
+export async function testEmailAction(form: FormData) {
+  let outcome;
+  try {
+    const actor = await user();
+    assertPermission(actor, "settings");
+    const raw = String(form.get("email") ?? "").trim();
+    const to = raw ? emailSchema.parse(raw) : actor.email;
+    outcome = await testSmtp(to);
+  } catch (error) {
+    result("/admin/configuracoes", "erro", fail(error));
+  }
+  result("/admin/configuracoes", outcome.ok ? "ok" : "erro", `Teste de e-mail (${outcome.step}): ${outcome.detail}`);
+}
+
 export async function saveSettings(form: FormData) {
   const rawTab = String(form.get("aba") ?? "dnovocoin");
   const aba = ["dnovocoin", "calculos", "operacao"].includes(rawTab) ? rawTab : "dnovocoin";
