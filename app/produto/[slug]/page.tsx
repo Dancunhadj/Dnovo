@@ -4,7 +4,7 @@ import { Coins, Heart, ScanLine, ShieldCheck, ShoppingCart, Sparkles, Truck } fr
 import { one, rows } from "../../../lib/db";
 import { currentUser } from "../../../lib/auth";
 import { formatBpsPercent } from "../../../lib/money";
-import { PRODUCT_SELECT, type Product } from "../../../lib/shop";
+import { PRODUCT_SELECT, canViewSoldProduct, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
 import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
 import { productAction } from "../../actions";
@@ -16,8 +16,9 @@ type Params = { params: Promise<{ slug: string }>; searchParams: Promise<Record<
 
 export async function generateMetadata({ params }: Pick<Params, "params">) {
   const { slug } = await params;
-  const item = await one<Product>("SELECT name,description,demo FROM products WHERE slug=$1 AND status<>'withdrawn'", [slug]);
-  return { title: item?.name ?? "Peça indisponível", description: item?.description, ...(item?.demo ? { robots: { index: false, follow: false } } : {}) };
+  const item = await one<Product>("SELECT name,description,demo,status FROM products WHERE slug=$1 AND status<>'withdrawn'", [slug]);
+  if (!item || item.status === "sold") return { title: "Peça indisponível", robots: { index: false, follow: false } };
+  return { title: item.name, description: item.description, ...(item.demo ? { robots: { index: false, follow: false } } : {}) };
 }
 
 export default async function ProductPage({ params, searchParams }: Params) {
@@ -29,6 +30,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
     commercial(),
   ]);
   if (!item) notFound();
+  if (item.status === "sold" && !(await canViewSoldProduct(viewer, item))) notFound();
   const batches = Math.min(50, Math.max(1, Math.floor(Number(query.lote) || 1)));
   const limit = batches * 12;
   const [saved, related] = await Promise.all([
