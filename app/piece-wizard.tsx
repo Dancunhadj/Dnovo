@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ageGroups, catalogItems, categories, conditions, genders } from "../domain/rules";
-import { clothingSizes, premiumBrands, shoeSizes } from "../domain/customer";
+import { clothingSizes, shoeSizes } from "../domain/customer";
 import { SubmitButton } from "./submit-button";
 import { Upload } from "./upload";
 
@@ -43,7 +43,7 @@ export function PieceWizard({ action }: { action: (form: FormData) => void | Pro
     { id: "age_group", title: "É adulto ou infantil?", render: () => <Choices name="age_group" options={ageGroups} onPick={pick} /> },
     { id: "category", title: "Qual a categoria?", render: () => <Choices name="category" options={categories} onPick={(v) => { setCategory(v); pick(); }} /> },
     { id: "item", title: "E qual o tipo de item?", hint: category ? `Itens de ${category}.` : undefined, render: () => <div key={category}><Choices name="item" options={items} onPick={pick} /></div> },
-    { id: "brand", title: "Qual a marca?", hint: "Se não souber, escreva “Não sei”.", render: () => <><input name="brand" aria-label="Marca" required list="wizard-brands" autoComplete="off" /><datalist id="wizard-brands">{premiumBrands.map((b) => <option key={b} value={b} />)}</datalist></> },
+    { id: "brand", title: "Qual a marca?", hint: "Se não souber, escreva “Não sei”.", render: () => <input name="brand" aria-label="Marca" required autoComplete="off" /> },
     { id: "size", title: "Qual o tamanho?", hint: "Use o que está na etiqueta. Se não houver, escreva “Único”.", render: () => <><input name="size" aria-label="Tamanho" required list="wizard-sizes" autoComplete="off" /><datalist id="wizard-sizes">{sizes.map((s) => <option key={s} value={s} />)}</datalist></> },
     { id: "color", title: "Qual a cor predominante?", render: () => <input name="color" aria-label="Cor" required autoComplete="off" /> },
     { id: "material", title: "De que material ela é feita?", hint: "Ex.: couro, linho, seda. Se não souber, escreva “Não sei”.", render: () => <input name="material" aria-label="Material" required autoComplete="off" /> },
