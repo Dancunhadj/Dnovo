@@ -76,7 +76,7 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await expect(buyer).toHaveURL(/\/pedidos\/[a-f0-9-]+$/);
  const order=buyer.url();
  const orderId=order.split("/").pop();
- const body=JSON.stringify({id:"e2e-"+orderId,orderId,amount:42490});
+ const body=JSON.stringify({id:"e2e-"+orderId,orderId,amount:40000});
  const timestamp=String(Math.floor(Date.now()/1000));
  const signature=createHmac("sha256","sandbox-test-secret").update(timestamp+"."+body).digest("hex");
  const headers={"x-dnovo-timestamp":timestamp,"x-dnovo-signature":signature,"Content-Type":"application/json"};

@@ -1,4 +1,5 @@
 export const categories = ["Roupas", "Bolsas", "Calçados", "Acessórios"] as const;
+export const shippingCents = 0; // Frete grátis para todos os pedidos (dez/2026).
 export const conditions = ["Novo com etiqueta","Novo sem etiqueta","Excelente","Muito bom","Bom"] as const;
 export const options = {
   direct_cash: "OPÇÃO A — Compra direta em dinheiro",
