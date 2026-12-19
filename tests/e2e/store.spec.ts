@@ -153,6 +153,13 @@ test("super admin edita peça e catálogo filtra por gênero e item",async({page
  await expect(page.getByText("Peça atualizada.")).toBeVisible();
  await page.goto("/comprar?genero=Masculino&item=Casacos+e+jaquetas");
  await expect(page.getByRole("article").filter({hasText:"Trench coat editado E2E"})).toContainText("650,00");
+ await page.goto("/produto/acervo-1");
+ await page.getByRole("link",{name:"Editar peça"}).click();
+ await page.getByLabel("Confirmo que quero excluir esta peça").check();
+ await page.getByRole("button",{name:"Excluir peça"}).click();
+ await expect(page.getByText("excluída do site")).toBeVisible();
+ await page.goto("/comprar?q=Trench+coat+editado");
+ await expect(page.getByText("Nenhuma peça corresponde aos filtros.")).toBeVisible();
  const admin=await (await browser.newContext()).newPage();
  await login(admin,"comercial@demo.dnovo.test");
  await admin.goto("/admin/produtos");

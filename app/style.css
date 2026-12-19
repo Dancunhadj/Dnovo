@@ -2524,3 +2524,7 @@ dd {
 .admin-table .status-available { color: var(--olive); }
 .admin-table .status-reserved { color: var(--gold); }
 .admin-table .status-sold, .admin-table .status-withdrawn { color: var(--taupe); }
+
+.danger-zone { border-color: #e3c4bd; }
+.button.danger { background: #9b3b2e; border-color: #9b3b2e; color: #fff; }
+.ficha-photo { position: relative; aspect-ratio: 3 / 4; max-width: 240px; overflow: hidden; border-radius: var(--radius-md); background: var(--sand); margin-bottom: 12px; }

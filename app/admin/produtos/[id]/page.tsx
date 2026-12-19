@@ -5,7 +5,7 @@ import { currentUser, permitted } from "../../../../lib/auth";
 import { one, rows } from "../../../../lib/db";
 import { brl, conditions } from "../../../../domain/rules";
 import { CategoryFields } from "../../../category-fields";
-import { productEditAction } from "../../../actions";
+import { productDeleteAction, productEditAction } from "../../../actions";
 import { SubmitButton } from "../../../submit-button";
 import { Notice, PageTitle, PieceImage, Status, TextLink } from "../../../ui";
 
@@ -61,16 +61,27 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
             {priceLocked
               ? "O preço fica bloqueado enquanto a peça está reservada, vendida ou retirada."
               : item.mode === "consigned"
-                ? `Peça consignada: o preço não pode ficar abaixo do mínimo do contrato (${brl(item.floor)}). A curva de desconto continua a partir do novo preço.`
+                ? actor.role === "superadmin"
+                  ? `Peça consignada, mínimo do contrato ${brl(item.floor)}. Como Super Admin, você pode vender abaixo dele.`
+                  : `Peça consignada: o preço não pode ficar abaixo do mínimo do contrato (${brl(item.floor)}). Só o Super Admin pode ir abaixo.`
                 : "A curva de desconto continua a partir do novo preço."}
           </p>
           <SubmitButton className="button primary span-2">Salvar alterações</SubmitButton>
         </form>
         <aside className="stack">
           <section className="panel">
-            <div className="thumb"><PieceImage src={item.image} name={item.name} /></div>
+            <div className="ficha-photo"><PieceImage src={item.image} name={item.name} /></div>
             <p className="muted">Preço atual {brl(item.price)} · Preço de referência {brl(item.initial_price)}</p>
           </section>
+          {item.status === "available" && (
+            <form action={productDeleteAction} className="panel stack danger-zone">
+              <input type="hidden" name="id" value={item.id} />
+              <h3>Excluir peça</h3>
+              <p className="muted">A peça sai da loja, dos carrinhos e dos favoritos. O histórico fica guardado.</p>
+              <label><input type="checkbox" name="confirm" required />Confirmo que quero excluir esta peça</label>
+              <SubmitButton className="button danger">Excluir peça</SubmitButton>
+            </form>
+          )}
           <section className="panel">
             <h3>Histórico de preço</h3>
             {history.length === 0 ? <p className="muted">Sem alterações de preço.</p> : history.map((h, i) => (
