@@ -32,6 +32,8 @@ import { PasswordInput } from "../password-input";
 import { SubmitButton } from "../submit-button";
 import { Upload } from "../upload";
 import { FiltersToggle } from "../filters-toggle";
+import { Bell } from "lucide-react";
+import { pendingCommissions } from "../../lib/commissions";
 
 const catalog:Record<string,string>={comprar:"Comprar",busca:"Busca",novidades:"Novidades",roupas:"Roupas",bolsas:"Bolsas",calcados:"Calçados",acessorios:"Acessórios",ofertas:"Ofertas",selecoes:"Seleções da curadoria"};
 const info:Record<string,[string,string[]]> = {
@@ -133,12 +135,14 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     if(actor.role==="cliente") notFound();
     const canPieces=["review","receive","inspect","publish"].some(p=>permitted(actor,p));
     const canOrders=["orders","ship","finance"].some(p=>permitted(actor,p));
-    const [pieces,orders,stats]=await Promise.all([
+    const [pieces,orders,stats,commissions]=await Promise.all([
       canPieces?rows<Submission&{image:string|null}>("SELECT s.id,s.status,s.name,s.brand,(SELECT concat('/api/fotos/',f.id) FROM photos f WHERE f.submission_id=s.id ORDER BY CASE WHEN f.stage='submission' THEN 0 ELSE 1 END,f.position LIMIT 1) image FROM submissions s ORDER BY s.created_at DESC LIMIT 100"):[],
       canOrders?rows<Order>("SELECT id,status,subtotal,created_at FROM orders ORDER BY created_at DESC LIMIT 100"):[],
       one<{own:number;consigned:number;sold:number}>(`SELECT count(*) FILTER(WHERE mode='own' AND status='available')::int own,count(*) FILTER(WHERE mode='consigned' AND status='available')::int consigned,count(*) FILTER(WHERE status='sold')::int sold FROM products`),
+      permitted(actor,"finance")?pendingCommissions():{count:0,total:0},
     ]);
-    return <div className="wrap page"><PageTitle kicker="OPERAÇÃO" title="Painel administrativo"/><Notice query={query}/><div className="account-layout"><nav className="side" aria-label="Operação">{canPieces&&<a href="#avaliacoes">Aquisição e estoque</a>}{canOrders&&<a href="#pedidos">Pedidos e repasses</a>}{permitted(actor,"pricing")&&<Link href="/admin/liquidacoes">Liquidações</Link>}{permitted(actor,"pricing")&&<Link href="/admin/cashback">Promoções de cashback</Link>}{permitted(actor,"finance")&&<Link href="/admin/financeiro">Financeiro</Link>}{permitted(actor,"finance")&&<Link href="/admin/saques">Saques</Link>}{permitted(actor,"catalog")&&<Link href="/admin/produtos">Peças anunciadas (tabela)</Link>}{permitted(actor,"orders")&&<Link href="/admin/clientes">Clientes</Link>}{permitted(actor,"settings")&&<Link href="/admin/marcas">Logos das marcas</Link>}{permitted(actor,"settings")&&<Link href="/admin/configuracoes">Configurações e DNovoCoin</Link>}<Link href="/conta">Minha conta</Link></nav><div>
+    return <div className="wrap page"><PageTitle kicker="OPERAÇÃO" title="Painel administrativo"/><Notice query={query}/><div className="account-layout"><nav className="side" aria-label="Operação">{canPieces&&<a href="#avaliacoes">Aquisição e estoque</a>}{canOrders&&<a href="#pedidos">Pedidos e repasses</a>}{permitted(actor,"pricing")&&<Link href="/admin/liquidacoes">Liquidações</Link>}{permitted(actor,"pricing")&&<Link href="/admin/cashback">Promoções de cashback</Link>}{permitted(actor,"finance")&&<Link href="/admin/financeiro">Financeiro</Link>}{permitted(actor,"finance")&&<Link href="/admin/saques">Saques</Link>}{permitted(actor,"catalog")&&<Link href="/admin/produtos">Peças anunciadas (tabela)</Link>}{permitted(actor,"finance")&&<Link href="/admin/comissoes">Comissões{commissions.count>0&&<span className="nav-badge">{commissions.count}</span>}</Link>}{permitted(actor,"orders")&&<Link href="/admin/clientes">Clientes</Link>}{permitted(actor,"users")&&<Link href="/admin/usuarios">Usuários</Link>}{permitted(actor,"settings")&&<Link href="/admin/marcas">Logos das marcas</Link>}{permitted(actor,"settings")&&<Link href="/admin/configuracoes">Configurações e DNovoCoin</Link>}<Link href="/conta">Minha conta</Link></nav><div>
+      {commissions.count>0&&<p className="notice commission-alert" role="status"><Bell size={18} aria-hidden="true"/><span>{commissions.count===1?"1 notificação de pagamento de comissão":`${commissions.count} notificações de pagamento de comissão`} · {brl(commissions.total)}</span> <Link className="text-link" href="/admin/comissoes">Ver comissões</Link></p>}
       <div className="metrics">{[["Estoque próprio",stats.own],["Consignado",stats.consigned],["Peças vendidas",stats.sold]].map(([name,value])=><div className="panel" key={name}>{name}<strong>{value}</strong></div>)}</div>
       {permitted(actor,"pricing")&&<form action={runPrices}><button className="button">Executar curva de preços</button></form>}
       {canPieces&&<section className="panel" id="avaliacoes"><h3>Aquisição e estoque</h3>{pieces.length?pieces.map(p=><div className="row" key={p.id}><div className="thumb"><PieceImage src={p.image} name={p.name}/></div><Link className="grow" href={"/pecas/"+p.id}>{p.name} · {p.brand}</Link><Status value={p.status}/></div>):<Empty>Nenhuma peça em avaliação.</Empty>}</section>}

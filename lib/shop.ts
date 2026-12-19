@@ -1,6 +1,7 @@
 import { database, one, rows, type Queryable } from "./db";
 import { assertPermission, type User } from "./auth";
 import { audit, balances, commercial, transfer } from "./workflow";
+import { noticeSale } from "./commissions";
 import {
   brl,
   calculateCoinPriceCents,
@@ -194,6 +195,7 @@ export async function confirmPayment(orderId:string,eventId:string,amount:number
       await rows("UPDATE products SET status='sold' WHERE id=$1 AND status='reserved'",[product.product_id],tx);
       // Peça única: depois de paga, sai do carrinho de todas as outras clientes.
       await rows("DELETE FROM cart WHERE product_id=$1",[product.product_id],tx);
+      await noticeSale(tx,orderId,product);
       if(product.mode==="consigned"&&product.owner_id) {
         const payout=product.price-share(product.price,product.commission_bps);
         if(payout>0) {

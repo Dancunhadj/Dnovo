@@ -487,3 +487,45 @@ export async function productDeleteAction(form: FormData) {
   }
   result("/admin/produtos", "ok", `Peça "${name}" excluída do site.`);
 }
+
+export async function createMemberAction(form: FormData) {
+  let message = "";
+  try {
+    const actor = await user();
+    const { createMember, roles } = await import("../lib/team");
+    const role = z.enum(roles as [string, ...string[]]).parse(form.get("role")) as (typeof roles)[number];
+    const name = text(2, 100).parse(form.get("name"));
+    const email = emailSchema.parse(form.get("email"));
+    const phone = String(form.get("phone") ?? "").replace(/\D/g, "");
+    if (phone.length < 10 || phone.length > 11) throw new Error("Informe um telefone com DDD.");
+    const created = await createMember(actor, { role, name, email, phone });
+    message = created.sent
+      ? `${name} cadastrado(a). Enviamos por e-mail o link para criar a senha.`
+      : `${name} cadastrado(a), mas o e-mail não foi enviado. Envie este link para criar a senha (vale 7 dias): ${created.link}`;
+  } catch (error) {
+    result("/admin/usuarios", "erro", fail(error));
+  }
+  result("/admin/usuarios", "ok", message);
+}
+
+export async function memberRoleAction(form: FormData) {
+  try {
+    const actor = await user();
+    const { changeMemberRole, roles } = await import("../lib/team");
+    const role = z.enum(roles as [string, ...string[]]).parse(form.get("role")) as (typeof roles)[number];
+    await changeMemberRole(actor, uuid.parse(form.get("id")), role);
+  } catch (error) {
+    result("/admin/usuarios", "erro", fail(error));
+  }
+  result("/admin/usuarios", "ok", "Nível atualizado.");
+}
+
+export async function commissionPaidAction(form: FormData) {
+  try {
+    const { markCommissionPaid } = await import("../lib/commissions");
+    await markCommissionPaid(await user(), uuid.parse(form.get("id")));
+  } catch (error) {
+    result("/admin/comissoes", "erro", fail(error));
+  }
+  result("/admin/comissoes", "ok", "Comissão marcada como paga.");
+}
