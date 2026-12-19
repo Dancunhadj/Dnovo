@@ -264,9 +264,10 @@ export async function updateProduct(actor: User, id: string, edit: ProductEdit) 
     if (!Number.isInteger(edit.price) || edit.price <= 0) throw new Error("Informe um preço válido.");
     const priceChanged = edit.price !== item.price;
     if (priceChanged && item.status !== "available") throw new Error("O preço só pode mudar enquanto a peça está disponível (não reservada nem vendida).");
-    if (priceChanged && item.mode === "consigned" && edit.price < item.floor)
-      throw new Error(`Esta peça é consignada: o preço mínimo do contrato é ${brl(item.floor)}.`);
-    const floor = item.mode === "own" ? Math.min(item.floor, edit.price) : item.floor;
+    const overrideFloor = actor.role === "superadmin";
+    if (priceChanged && item.mode === "consigned" && edit.price < item.floor && !overrideFloor)
+      throw new Error(`Esta peça é consignada: o preço mínimo do contrato é ${brl(item.floor)}. Só o Super Admin pode vender abaixo dele.`);
+    const floor = item.mode === "own" || overrideFloor ? Math.min(item.floor, edit.price) : item.floor;
     const initial = priceChanged ? initialPriceFor(edit.price, item.days, item.curve) : null;
     await rows(`UPDATE products SET name=$2,brand=$3,category=$4,size=$5,color=$6,material=$7,condition=$8,description=$9,featured=$10,
       floor=$11, price=$12, initial_price=COALESCE($13,initial_price), item=$14, gender=$15, age_group=$16 WHERE id=$1`,
@@ -276,5 +277,21 @@ export async function updateProduct(actor: User, id: string, edit: ProductEdit) 
     const changes = Object.fromEntries(fields.filter(f => item[f] !== edit[f]).map(f => [f, { before: item[f], after: edit[f] }]));
     await audit(tx, actor.id, "product", id, "edited", changes);
     return item.slug;
+  });
+}
+
+/** Exclui a peça do site: sai da loja, do carrinho e dos favoritos. O registro fica para o histórico e a auditoria. */
+export async function deleteProduct(actor: User, id: string) {
+  assertPermission(actor, "catalog");
+  return (await database()).transaction(async tx => {
+    const item = await one<{ status: string; name: string }>("SELECT status,name FROM products WHERE id=$1 FOR UPDATE", [id], tx);
+    if (!item) throw new Error("Peça não encontrada.");
+    if (item.status === "reserved") throw new Error("A peça está reservada em um pedido. Aguarde o pedido terminar ou expirar.");
+    if (item.status === "sold") throw new Error("Peça vendida não pode ser excluída.");
+    await rows("UPDATE products SET status='withdrawn', featured=false WHERE id=$1", [id], tx);
+    await rows("DELETE FROM cart WHERE product_id=$1", [id], tx);
+    await rows("DELETE FROM favorites WHERE product_id=$1", [id], tx);
+    await audit(tx, actor.id, "product", id, "deleted", { name: item.name, from: item.status });
+    return item.name;
   });
 }
