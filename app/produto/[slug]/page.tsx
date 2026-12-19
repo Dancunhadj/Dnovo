@@ -8,7 +8,8 @@ import { PRODUCT_SELECT, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
 import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
 import { productAction } from "../../actions";
-import { Notice, PieceImage, ProductCard, Status } from "../../ui";
+import { Notice, ProductCard, Status } from "../../ui";
+import { ProductGallery } from "../../product-gallery";
 
 export const dynamic = "force-dynamic";
 
@@ -31,13 +32,15 @@ export default async function ProductPage({ params, searchParams }: Params) {
   if (!item) notFound();
   const batches = Math.min(50, Math.max(1, Math.floor(Number(query.lote) || 1)));
   const limit = batches * 12;
-  const [saved, related] = await Promise.all([
+  const [saved, related, photos] = await Promise.all([
     viewer ? one("SELECT 1 FROM favorites WHERE product_id=$1 AND user_id=$2", [item.id, viewer.id]) : null,
     rows<Product>(
       `${PRODUCT_SELECT} WHERE p.id<>$2 AND p.status='available' ORDER BY CASE WHEN p.category=$1 THEN 0 ELSE 1 END, p.published_at DESC, p.id LIMIT $3`,
       [item.category, item.id, limit + 1],
     ),
+    item.demo ? [] : rows<{ id: string }>("SELECT id FROM photos WHERE submission_id=(SELECT submission_id FROM products WHERE id=$1) AND stage='submission' ORDER BY position", [item.id]),
   ]);
+  const gallery = [...new Set([item.image, ...photos.map((photo) => "/api/fotos/" + photo.id)].filter((src): src is string => Boolean(src)))];
   const visibleRelated = related.slice(0, limit);
   const href = "/produto/" + slug;
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
@@ -53,15 +56,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
       </nav>
       <Notice query={query} />
       <div className="detail">
-        {item.image ? (
-          <a className="detail-photo" href={item.image} aria-label="Abrir fotografia em tamanho maior">
-            <PieceImage src={item.image} name={item.name} priority />
-          </a>
-        ) : (
-          <div className="detail-photo">
-            <PieceImage name={item.name} />
-          </div>
-        )}
+        <ProductGallery images={gallery} name={item.name} />
         <section className="detail-info">
           <p className="eyebrow">{item.brand}</p>
           <h1>{item.name}</h1>

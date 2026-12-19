@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import { PieceImage } from "./ui-image";
 import { AlertCircle, ArrowRight, CheckCircle2, Coins, Heart, PackageOpen } from "lucide-react";
 import { productAction } from "./actions";
 import { brl, DEFAULT_COIN_DISCOUNT_BPS, dnovoCoinFromPrice, statusNames } from "../domain/rules";
@@ -54,16 +54,7 @@ export function Empty({ children }: { children: ReactNode }) {
   );
 }
 
-export function PieceImage({ src, name, priority = false }: { src?: string | null; name: string; priority?: boolean }) {
-  return src ? (
-    <Image src={src} alt={name} fill sizes="(max-width: 650px) 50vw, 33vw" priority={priority} unoptimized={src.startsWith("/api/")} />
-  ) : (
-    <div className="placeholder">
-      <PackageOpen size={29} aria-hidden="true" />
-      <span>Sem fotografia</span>
-    </div>
-  );
-}
+export { PieceImage };
 
 export function ProductCard({
   item,
@@ -84,6 +75,11 @@ export function ProductCard({
       <div className="product-photo">
         <Link href={"/produto/" + item.slug} aria-label={item.name}>
           <PieceImage src={item.image} name={item.name} />
+          {item.image_alt && (
+            <span className="product-photo-alt" aria-hidden="true">
+              <PieceImage src={item.image_alt} name="" />
+            </span>
+          )}
           <span className="product-quick" aria-hidden="true">
             Ver detalhes
           </span>

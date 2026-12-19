@@ -2422,3 +2422,163 @@ dd {
     grid-template-columns: 1fr;
   }
 }
+
+/* Segunda foto no cartão (hover) */
+.product-photo-alt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.product-photo-alt img {
+  object-fit: cover;
+}
+@media (hover: hover) {
+  .product-photo a:hover .product-photo-alt,
+  .product-photo a:focus-visible .product-photo-alt {
+    opacity: 1;
+  }
+}
+
+/* Galeria da página do produto */
+.detail-gallery {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.detail-photo-count {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(252, 250, 246, 0.92);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.detail-thumbs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.detail-thumbs button {
+  position: relative;
+  flex: 0 0 72px;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+.detail-thumbs button img {
+  object-fit: cover;
+}
+.detail-thumbs button:hover,
+.detail-thumbs button.active {
+  opacity: 1;
+  border-color: var(--ink);
+}
+
+/* Admin: peças anunciadas */
+.listed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.listed-search {
+  display: flex;
+  gap: 8px;
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+.listed-search input {
+  flex: 1;
+  min-width: 0;
+}
+.listed-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+.listed-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  text-decoration: none;
+  color: var(--ink);
+}
+.listed-tabs a span {
+  font-weight: 600;
+  opacity: 0.6;
+}
+.listed-tabs a.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fcfaf6;
+}
+.listed-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 18px;
+}
+.listed-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #fff;
+}
+.listed-photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  background: #eee8df;
+}
+.listed-photo img {
+  object-fit: cover;
+}
+.listed-status {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+}
+.listed-info {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+}
+.listed-info strong {
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+.listed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 0.8125rem;
+}
+@media (max-width: 640px) {
+  .listed-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .detail-thumbs button {
+    flex-basis: 60px;
+  }
+}
