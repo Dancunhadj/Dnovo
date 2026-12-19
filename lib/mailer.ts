@@ -18,6 +18,56 @@ export function smtpConfig(): SmtpConfig | undefined {
   };
 }
 
+function transport(smtp: SmtpConfig) {
+  return nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.port === 465,
+    auth: { user: smtp.user, pass: smtp.pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000,
+  });
+}
+
+/** Remetente aceito pela Hostinger: a própria caixa autenticada. SMTP_FROM diferente vira resposta-para. */
+function sender(smtp: SmtpConfig) {
+  const same = smtp.from.toLowerCase() === smtp.user.toLowerCase();
+  return { from: `D Novo <${smtp.user}>`, replyTo: same ? undefined : smtp.from };
+}
+
+export type MailTest = { ok: boolean; step: string; detail: string };
+
+/** Diagnóstico para o painel: conecta, autentica e envia um e-mail de teste. Nunca devolve a senha. */
+export async function testSmtp(to: string): Promise<MailTest> {
+  const smtp = smtpConfig();
+  if (!smtp) return { ok: false, step: "configuração", detail: "SMTP_USER e/ou SMTP_PASS não estão definidos no servidor." };
+  const where = `${smtp.host}:${smtp.port} como ${smtp.user}`;
+  const transporter = transport(smtp);
+  try {
+    await transporter.verify();
+  } catch (error) {
+    return { ok: false, step: "conexão/login", detail: `${where}: ${describe(error)}` };
+  }
+  try {
+    const info = await transporter.sendMail({
+      ...sender(smtp),
+      envelope: { from: smtp.user, to },
+      to,
+      subject: "D Novo — teste de e-mail",
+      text: "Se você recebeu esta mensagem, o envio de e-mails do site está funcionando.",
+    });
+    return { ok: true, step: "envio", detail: `${where}: aceito pelo servidor (${info.response ?? "ok"}). Confira a caixa de entrada e o spam de ${to}.` };
+  } catch (error) {
+    return { ok: false, step: "envio", detail: `${where}: ${describe(error)}` };
+  }
+}
+
+function describe(error: unknown) {
+  const e = error as { code?: string; responseCode?: number; response?: string; message?: string };
+  return [e.code, e.responseCode, e.response ?? e.message].filter(Boolean).join(" · ").slice(0, 400);
+}
+
 export function isSmtpConfigured() {
   return Boolean(smtpConfig());
 }
@@ -45,22 +95,10 @@ export async function sendMail(options: {
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host: smtp.host,
-      port: smtp.port,
-      secure: smtp.port === 465,
-      auth: {
-        user: smtp.user,
-        pass: smtp.pass,
-      },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 20000,
-    });
+    const transporter = transport(smtp);
 
     await transporter.sendMail({
-      from: `D Novo <${smtp.from}>`,
-      // O provedor só aceita como remetente de envelope a caixa autenticada.
+      ...sender(smtp),
       envelope: { from: smtp.user, to: options.to },
       to: options.to,
       subject: options.subject,
