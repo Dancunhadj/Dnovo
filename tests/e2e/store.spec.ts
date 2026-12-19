@@ -47,11 +47,17 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await seller.getByRole("button",{name:"Criar minha conta"}).click();
  await expect(seller).toHaveURL(/\/conta$/);
  await seller.goto("/cadastrar-peca");
- await seller.getByLabel("Nome da peça").fill(name);
- for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"],["Descrição","Blazer de linho em excelente estado."]]) await seller.getByLabel(label,{exact:true}).fill(value);
- await seller.getByLabel(/^Item/).selectOption("Blazers e alfaiataria");
- await seller.getByLabel(/^Gênero/).selectOption("Feminino");
- await seller.getByLabel("Fotografias").setInputFiles(["public/images/piece-2.webp","public/images/piece-3.webp"]);
+ const next=()=>seller.getByRole("button",{name:/^Próximo/}).click();
+ const choose=async(option:string)=>{ const step=await seller.locator(".wizard-count").textContent(); await seller.locator("label.wizard-choice:visible",{hasText:new RegExp("^"+option+"$")}).click(); await expect(seller.locator(".wizard-count")).not.toHaveText(step!); };
+ await seller.getByLabel("Nome da peça",{exact:true}).fill(name); await next();
+ await choose("Feminino"); await choose("Adulto"); await choose("Roupas"); await choose("Blazers e alfaiataria");
+ for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"]]) { await seller.getByLabel(label,{exact:true}).fill(value); await next(); }
+ await choose("Excelente");
+ await next(); await next();
+ await seller.getByLabel("Descrição",{exact:true}).fill("Blazer de linho em excelente estado."); await next();
+ await next();
+ await seller.getByLabel("Fotografias").setInputFiles(["public/images/piece-2.webp","public/images/piece-3.webp"]); await next();
+ await expect(seller.getByRole("heading",{name:"Confira antes de enviar"})).toBeVisible();
  await seller.getByRole("button",{name:"Enviar para avaliação"}).click();
  await expect(seller).toHaveURL(/\/pecas\/[a-f0-9-]+$/);
  const piece=seller.url();

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { CategoryFields } from "../category-fields";
 import { notFound,redirect } from "next/navigation";
 import { currentUser, permitted } from "../../lib/auth";
 import { one, rows } from "../../lib/db";
@@ -30,7 +29,7 @@ import { readProfile } from "../../domain/customer";
 import { Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } from "../ui";
 import { PasswordInput } from "../password-input";
 import { SubmitButton } from "../submit-button";
-import { Upload } from "../upload";
+import { PieceWizard } from "../piece-wizard";
 import { FiltersToggle } from "../filters-toggle";
 import { Bell } from "lucide-react";
 import { pendingCommissions } from "../../lib/commissions";
@@ -85,13 +84,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
       <form className="panel stack" action={saveProfile}><label>Seu nome<input name="name" autoComplete="name" required minLength={2} defaultValue={actor.name}/></label><label>E-mail<input value={actor.email} disabled/></label>
       <ProfileFields profile={readProfile(data?.profile)} marketing={Boolean(data?.marketing_opt_in)}/><SubmitButton>Salvar meus dados</SubmitButton></form></div></div>;
   }
-  if(page==="cadastrar-peca") return <div className="wrap page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Cadastrar uma peça"><p>Inclua fotos da frente, verso, etiquetas e eventuais defeitos.</p></PageTitle><Notice query={query}/>
-    <form action={submitPiece} className="panel fields narrow"><label>Nome da peça<input name="name" required/></label>
-    <CategoryFields/>
-    {[["brand","Marca",true],["size","Tamanho",true],["color","Cor",true],["material","Material",true],["usage","Tempo de uso",false],["documents","Etiquetas, embalagem e documentos",false]].map(([name,label,required])=><label key={String(name)}>{label}<input name={String(name)} required={Boolean(required)} placeholder={required?"Informe ou escreva “Não sei”":undefined}/></label>)}
-    <label>Estado de conservação<select name="condition">{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
-    <label className="span-2">Descrição<textarea name="description" required minLength={4}/></label><label className="span-2">Defeitos ou sinais de uso<textarea name="defects"/></label><Upload/>
-    <button className="button primary span-2">Enviar para avaliação</button></form></div>;
+  if(page==="cadastrar-peca") return <div className="wrap page wizard-page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Cadastrar uma peça"><p>Uma pergunta por vez. Leva uns 3 minutos.</p></PageTitle><Notice query={query}/><PieceWizard action={submitPiece}/></div>;
   if(["favoritos","carrinho","checkout"].includes(page)) {
     const saved=page==="favoritos";
     const [products,config]=await Promise.all([
