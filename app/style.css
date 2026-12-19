@@ -2423,6 +2423,73 @@ dd {
   }
 }
 
+/* Segunda foto no cartão (hover) */
+.product-photo-alt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.product-photo-alt img {
+  object-fit: cover;
+}
+@media (hover: hover) {
+  .product-photo a:hover .product-photo-alt,
+  .product-photo a:focus-visible .product-photo-alt {
+    opacity: 1;
+  }
+}
+
+/* Galeria da página do produto */
+.detail-gallery {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.detail-photo-count {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(252, 250, 246, 0.92);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.detail-thumbs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.detail-thumbs button {
+  position: relative;
+  flex: 0 0 72px;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+.detail-thumbs button img {
+  object-fit: cover;
+}
+.detail-thumbs button:hover,
+.detail-thumbs button.active {
+  opacity: 1;
+  border-color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .detail-thumbs button {
+    flex-basis: 60px;
+  }
+}
 /* Tabela de peças anunciadas (admin) */
 .wrap.admin-table-page { width: min(1880px, calc(100% - 48px)); }
 .admin-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }

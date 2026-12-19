@@ -31,6 +31,7 @@ export type Product = {
   condition: string;
   description: string;
   image: string | null;
+  image_alt?: string | null;
   initial_price: number;
   price: number;
   status: string;
@@ -44,7 +45,10 @@ export type Product = {
 export const PRODUCT_SELECT = `SELECT p.*,
   cp.name AS cashback_name,
   cp.min_amount AS cashback_min_amount,
-  cp.cashback_bps AS cashback_bps
+  cp.cashback_bps AS cashback_bps,
+  (SELECT concat('/api/fotos/', f.id) FROM photos f
+    WHERE f.submission_id = p.submission_id AND f.stage = 'submission' AND concat('/api/fotos/', f.id) <> p.image
+    ORDER BY f.position LIMIT 1) AS image_alt
   FROM products p
   LEFT JOIN cashback_promotions cp ON cp.id = p.cashback_promotion_id AND cp.active = true`;
 export type Order = {

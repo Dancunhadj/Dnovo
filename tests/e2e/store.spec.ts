@@ -33,7 +33,7 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"],["Descrição","Blazer de linho em excelente estado."]]) await seller.getByLabel(label,{exact:true}).fill(value);
  await seller.getByLabel(/^Item/).selectOption("Blazers e alfaiataria");
  await seller.getByLabel(/^Gênero/).selectOption("Feminino");
- await seller.getByLabel("Fotografias").setInputFiles("public/images/piece-2.webp");
+ await seller.getByLabel("Fotografias").setInputFiles(["public/images/piece-2.webp","public/images/piece-3.webp"]);
  await seller.getByRole("button",{name:"Enviar para avaliação"}).click();
  await expect(seller).toHaveURL(/\/pecas\/[a-f0-9-]+$/);
  const piece=seller.url();
@@ -70,6 +70,9 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  expect((await request.get(photo!)).status()).toBe(200);
  await login(buyer,"comprador@demo.dnovo.test");
  await buyer.goto("/produto/"+id);
+ await expect(buyer.getByRole("button",{name:"Ver foto 2"})).toBeVisible();
+ await buyer.getByRole("button",{name:"Ver foto 2"}).click();
+ await expect(buyer.getByRole("button",{name:"Ver foto 2"})).toHaveAttribute("aria-current","true");
  await buyer.getByRole("button",{name:"Adicionar ao carrinho"}).click();
  await buyer.getByRole("link",{name:"Continuar para checkout"}).click();
  for(const [label,value] of [["Destinatário","Comprador Sandbox"],["CEP","01310-100"],["Endereço completo","Av. Paulista, 100"],["Cidade","São Paulo"],["UF","SP"]]) await buyer.getByLabel(label,{exact:true}).fill(value);
