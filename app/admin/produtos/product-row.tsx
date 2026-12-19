@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { ageGroups, catalogItems, categories, conditions, genders } from "../../../domain/rules";
-import { productEditAction } from "../../actions";
+import { ageGroups, conditions, genders } from "../../../domain/rules";
+import type { Catalog } from "../../../lib/catalog";
+import { productDeleteAction, productEditAction } from "../../actions";
 
 export type TableProduct = {
   id: string; slug: string; sku: string; name: string; brand: string; category: string; item: string; gender: string; age_group: string;
@@ -11,11 +12,12 @@ export type TableProduct = {
 const statusLabel: Record<string, string> = { available: "Disponível", reserved: "Reservada", sold: "Vendida", withdrawn: "Retirada" };
 
 /** Uma linha editável da tabela: cada campo pertence ao formulário da linha pelo atributo form. */
-export function ProductRow({ p, back }: { p: TableProduct; back: string }) {
+export function ProductRow({ p, back, catalog }: { p: TableProduct; back: string; catalog: Catalog }) {
   const [category, setCategory] = useState(p.category);
   const [dirty, setDirty] = useState(false);
   const f = "row-" + p.id;
-  const items = (catalogItems as Record<string, readonly string[]>)[category] ?? [];
+  const items = catalog.items[category] ?? [];
+  const categories = catalog.categories.includes(category) ? catalog.categories : [category, ...catalog.categories];
   const priceLocked = p.status !== "available";
   return (
     <tr className={dirty ? "is-dirty" : undefined} onChange={() => setDirty(true)}>
@@ -45,6 +47,14 @@ export function ProductRow({ p, back }: { p: TableProduct; back: string }) {
           <button className="button primary" disabled={!dirty}>Salvar</button>
         </form>
         <Link href={"/admin/produtos/" + p.id} className="text-link">Ficha</Link>
+        {p.status === "available" && (
+          <form action={productDeleteAction} onSubmit={(e) => { if (!window.confirm(`Excluir "${p.name}" do site? A peça sai da loja, dos carrinhos e dos favoritos.`)) e.preventDefault(); }}>
+            <input type="hidden" name="id" value={p.id} />
+            <input type="hidden" name="back" value={back} />
+            <input type="hidden" name="confirm" value="on" />
+            <button className="text-link danger-link" title="Excluir peça">Excluir</button>
+          </form>
+        )}
       </td>
     </tr>
   );

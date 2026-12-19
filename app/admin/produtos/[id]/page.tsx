@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { currentUser, permitted } from "../../../../lib/auth";
 import { one, rows } from "../../../../lib/db";
+import { getCatalog } from "../../../../lib/catalog";
 import { brl, conditions } from "../../../../domain/rules";
 import { CategoryFields } from "../../../category-fields";
 import { productDeleteAction, productEditAction } from "../../../actions";
@@ -46,7 +47,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
           <input type="hidden" name="id" value={item.id} />
           <label className="span-2">Nome<input name="name" defaultValue={item.name} required minLength={2} maxLength={200} /></label>
           <label>Marca<input name="brand" defaultValue={item.brand} required maxLength={200} /></label>
-          <CategoryFields category={item.category} item={item.item} gender={item.gender} ageGroup={item.age_group || "Adulto"} />
+          <CategoryFields catalog={await getCatalog()} category={item.category} item={item.item} gender={item.gender} ageGroup={item.age_group || "Adulto"} />
           <label>Tamanho<input name="size" defaultValue={item.size} required maxLength={40} /></label>
           <label>Cor<input name="color" defaultValue={item.color} maxLength={80} /></label>
           <label>Material<input name="material" defaultValue={item.material} maxLength={120} /></label>

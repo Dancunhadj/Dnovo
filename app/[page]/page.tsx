@@ -7,7 +7,6 @@ import {
   brl,
   calculateOrderCashback,
   calculatePieceCoins,
-  categories,
   centsToCoins,
   conditions,
   date,
@@ -15,12 +14,12 @@ import {
   formatCoins,
   shippingCents,
   ageGroups,
-  catalogItems,
   genders,
 } from "../../domain/rules";
 import { formatBpsPercent } from "../../lib/money";
 import { PRODUCT_SELECT, SHOPPABLE_SQL, type Order, type Product } from "../../lib/shop";
 import { brandLogoVersions } from "../../lib/brands";
+import { getCatalog } from "../../lib/catalog";
 import { BrandLogo } from "../brand-logo";
 import { isMercadoPagoConfigured, isPaymentEnabled } from "../../lib/payments/mercadopago";
 import { authenticate, checkout, logout, productAction, requestPasswordReset, resetPassword, runPrices, saveProfile, submitPiece, walletAction } from "../actions";
@@ -84,7 +83,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
       <form className="panel stack" action={saveProfile}><label>Seu nome<input name="name" autoComplete="name" required minLength={2} defaultValue={actor.name}/></label><label>E-mail<input value={actor.email} disabled/></label>
       <ProfileFields profile={readProfile(data?.profile)} marketing={Boolean(data?.marketing_opt_in)}/><SubmitButton>Salvar meus dados</SubmitButton></form></div></div>;
   }
-  if(page==="cadastrar-peca") return <div className="wrap page wizard-page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Cadastrar uma peça"><p>Uma pergunta por vez. Leva uns 3 minutos.</p></PageTitle><Notice query={query}/><PieceWizard action={submitPiece}/></div>;
+  if(page==="cadastrar-peca") return <div className="wrap page wizard-page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Cadastrar uma peça"><p>Uma pergunta por vez. Leva uns 3 minutos.</p></PageTitle><Notice query={query}/><PieceWizard action={submitPiece} catalog={await getCatalog()}/></div>;
   if(["favoritos","carrinho","checkout"].includes(page)) {
     const saved=page==="favoritos";
     const [products,config]=await Promise.all([
@@ -134,7 +133,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
       one<{own:number;consigned:number;sold:number}>(`SELECT count(*) FILTER(WHERE mode='own' AND status='available')::int own,count(*) FILTER(WHERE mode='consigned' AND status='available')::int consigned,count(*) FILTER(WHERE status='sold')::int sold FROM products`),
       permitted(actor,"finance")?pendingCommissions():{count:0,total:0},
     ]);
-    return <div className="wrap page"><PageTitle kicker="OPERAÇÃO" title="Painel administrativo"/><Notice query={query}/><div className="account-layout"><nav className="side" aria-label="Operação">{canPieces&&<a href="#avaliacoes">Aquisição e estoque</a>}{canOrders&&<a href="#pedidos">Pedidos e repasses</a>}{permitted(actor,"pricing")&&<Link href="/admin/liquidacoes">Liquidações</Link>}{permitted(actor,"pricing")&&<Link href="/admin/cashback">Promoções de cashback</Link>}{permitted(actor,"finance")&&<Link href="/admin/financeiro">Financeiro</Link>}{permitted(actor,"finance")&&<Link href="/admin/saques">Saques</Link>}{permitted(actor,"catalog")&&<Link href="/admin/produtos">Peças anunciadas (tabela)</Link>}{permitted(actor,"finance")&&<Link href="/admin/comissoes">Comissões{commissions.count>0&&<span className="nav-badge">{commissions.count}</span>}</Link>}{permitted(actor,"orders")&&<Link href="/admin/clientes">Clientes</Link>}{permitted(actor,"users")&&<Link href="/admin/usuarios">Usuários</Link>}{permitted(actor,"settings")&&<Link href="/admin/marcas">Logos das marcas</Link>}{permitted(actor,"settings")&&<Link href="/admin/configuracoes">Configurações e DNovoCoin</Link>}<Link href="/conta">Minha conta</Link></nav><div>
+    return <div className="wrap page"><PageTitle kicker="OPERAÇÃO" title="Painel administrativo"/><Notice query={query}/><div className="account-layout"><nav className="side" aria-label="Operação">{canPieces&&<a href="#avaliacoes">Aquisição e estoque</a>}{canOrders&&<a href="#pedidos">Pedidos e repasses</a>}{permitted(actor,"pricing")&&<Link href="/admin/liquidacoes">Liquidações</Link>}{permitted(actor,"pricing")&&<Link href="/admin/cashback">Promoções de cashback</Link>}{permitted(actor,"finance")&&<Link href="/admin/financeiro">Financeiro</Link>}{permitted(actor,"finance")&&<Link href="/admin/saques">Saques</Link>}{permitted(actor,"catalog")&&<Link href="/admin/produtos">Peças anunciadas (tabela)</Link>}{permitted(actor,"finance")&&<Link href="/admin/comissoes">Comissões{commissions.count>0&&<span className="nav-badge">{commissions.count}</span>}</Link>}{permitted(actor,"orders")&&<Link href="/admin/clientes">Clientes</Link>}{permitted(actor,"users")&&<Link href="/admin/usuarios">Usuários</Link>}{permitted(actor,"catalog")&&<Link href="/admin/categorias">Categorias e subcategorias</Link>}{permitted(actor,"settings")&&<Link href="/admin/marcas">Logos das marcas</Link>}{permitted(actor,"settings")&&<Link href="/admin/configuracoes">Configurações e DNovoCoin</Link>}<Link href="/conta">Minha conta</Link></nav><div>
       {commissions.count>0&&<p className="notice commission-alert" role="status"><Bell size={18} aria-hidden="true"/><span>{commissions.count===1?"1 notificação de pagamento de comissão":`${commissions.count} notificações de pagamento de comissão`} · {brl(commissions.total)}</span> <Link className="text-link" href="/admin/comissoes">Ver comissões</Link></p>}
       <div className="metrics">{[["Estoque próprio",stats.own],["Consignado",stats.consigned],["Peças vendidas",stats.sold]].map(([name,value])=><div className="panel" key={name}>{name}<strong>{value}</strong></div>)}</div>
       {permitted(actor,"pricing")&&<form action={runPrices}><button className="button">Executar curva de preços</button></form>}
@@ -150,6 +149,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     <section id="compras" className="panel"><h3>Minhas compras</h3>{orders.length?orders.map(o=><div className="row" key={o.id}><Link href={"/pedidos/"+o.id}>#{o.id.slice(0,8)} · {date(o.created_at)} · {brl(o.subtotal)}</Link><Status value={o.status}/></div>):<Empty>Nenhum pedido realizado.</Empty>}</section></div></div></div>;
 }
 async function Catalog({page,query}:{page:string;query:Record<string,string|undefined>}) {
+  const taxonomy=await getCatalog();
+  const categories=taxonomy.categories;
   const category=catalog[page]&&categories.find(c=>c===catalog[page])||query.categoria||"";
   const term=(query.q??"").slice(0,100);
   const gender=genders.find(g=>g===query.genero)??"";
@@ -181,7 +182,7 @@ async function Catalog({page,query}:{page:string;query:Record<string,string|unde
       <label>Ordenar<select name="ordem" defaultValue={sort}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option><option value="desconto">Maior desconto</option></select></label>
       <div className="inline"><button className="button primary">Filtrar</button>{hasAnyFilter&&<Link className="text-link" href={"/"+page}>Limpar filtros</Link>}</div></div>
       <details className="filters-more" open={hasAdvancedFilters}><summary>Mais filtros (item, faixa, marca, conservação, tamanho e preço)</summary><div className="filters-more-grid">
-        <label>Item<select name="item" defaultValue={itemFilter}><option value="">Todos os itens</option>{(category?[category]:categories).map(c=><optgroup key={c} label={c}>{(catalogItems as Record<string,readonly string[]>)[c]?.map(i=><option key={c+i} value={i}>{i}</option>)}</optgroup>)}</select></label>
+        <label>Item<select name="item" defaultValue={itemFilter}><option value="">Todos os itens</option>{(category?[category]:categories).map(c=><optgroup key={c} label={c}>{taxonomy.items[c]?.map(i=><option key={c+i} value={i}>{i}</option>)}</optgroup>)}</select></label>
         <label>Faixa<select name="faixa" defaultValue={ageGroup}><option value="">Adulto e infantil</option>{ageGroups.map(a=><option key={a}>{a}</option>)}</select></label>
         <label>Conservação<select name="estado" defaultValue={query.estado??""}><option value="">Todos os estados</option>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
         <label>Marca<input name="marca" defaultValue={query.marca} placeholder="Ex: Acervo 01"/></label>
