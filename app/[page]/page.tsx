@@ -16,7 +16,7 @@ import {
   shippingCents,
 } from "../../domain/rules";
 import { formatBpsPercent } from "../../lib/money";
-import { PRODUCT_SELECT, type Order, type Product } from "../../lib/shop";
+import { PRODUCT_SELECT, SHOPPABLE_SQL, type Order, type Product } from "../../lib/shop";
 import { brandLogoVersions } from "../../lib/brands";
 import { BrandLogo } from "../brand-logo";
 import { isMercadoPagoConfigured, isPaymentEnabled } from "../../lib/payments/mercadopago";
@@ -79,7 +79,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
   if(["favoritos","carrinho","checkout"].includes(page)) {
     const saved=page==="favoritos";
     const [products,config]=await Promise.all([
-      rows<Product>(`${PRODUCT_SELECT} JOIN ${saved?"favorites":"cart"} c ON p.id=c.product_id WHERE c.user_id=$1 ORDER BY p.name`,[actor.id]),
+      rows<Product>(`${PRODUCT_SELECT} JOIN ${saved?"favorites":"cart"} c ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL} ORDER BY p.name`,[actor.id]),
       commercial(),
     ]);
     const subtotal=products.reduce((sum,p)=>sum+p.price,0);
