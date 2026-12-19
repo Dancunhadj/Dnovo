@@ -8,6 +8,7 @@ import { advance, audit, balances, commercial, dispatchBatch, transfer } from ".
 import { confirmPayment, fulfill, initiateMercadoPagoCheckout, reprice, reserve, updateProduct, type Order } from "../lib/shop";
 import { ageGroups, categories, conditions, genders, isCatalogItem, share } from "../domain/rules";
 import { sendMail } from "../lib/mailer";
+import { parseProfile, ProfileError } from "../domain/customer";
 import { parseBrlToCents, parsePercentToBps } from "../lib/money";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -17,6 +18,7 @@ const emailSchema = z.email().max(254).transform(v=>v.toLowerCase());
 async function user() { const value=await currentUser(); if(!value) throw new Error("Entre na sua conta para continuar."); return value; }
 function fail(error:unknown) {
   if(error instanceof z.ZodError) return "Confira os campos obrigatórios e os formatos informados.";
+  if(error instanceof ProfileError) return error.message;
   if(error instanceof Error && !("code" in error)) return error.message;
   return "Não foi possível concluir a operação. Tente novamente.";
 }
@@ -42,7 +44,8 @@ export async function authenticate(form:FormData) {
     if(register) {
       const name=text(2,100).parse(form.get("name"));
       if(email.endsWith("@demo.dnovo.test")) throw new Error("Use um endereço de e-mail pessoal.");
-      const account=await one<{id:string}>("INSERT INTO users(email,name,password) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id",[email,name,await hashPassword(password)]);
+      const {profile,marketing}=parseProfile(form);
+      const account=await one<{id:string}>("INSERT INTO users(email,name,password,profile,marketing_opt_in,marketing_opt_in_at) VALUES($1,$2,$3,$4,$5,CASE WHEN $5 THEN now() END) ON CONFLICT(email) DO NOTHING RETURNING id",[email,name,await hashPassword(password),JSON.stringify(profile),marketing]);
       if(!account) throw new Error("Não foi possível criar a conta com este e-mail.");
       id=account.id;
       void sendMail({
@@ -63,6 +66,15 @@ export async function authenticate(form:FormData) {
     await startSession(id);
   } catch(error) { result(path,"erro",fail(error)); }
   redirect("/conta");
+}
+export async function saveProfile(form:FormData) {
+  try {
+    const actor=await user();
+    const name=text(2,100).parse(form.get("name"));
+    const {profile,marketing}=parseProfile(form);
+    await rows("UPDATE users SET name=$2,profile=$3,marketing_opt_in_at=CASE WHEN $4 AND NOT marketing_opt_in THEN now() WHEN $4 THEN marketing_opt_in_at END,marketing_opt_in=$4 WHERE id=$1",[actor.id,name,JSON.stringify(profile),marketing]);
+  } catch(error) { result("/meus-dados","erro",fail(error)); }
+  result("/meus-dados","ok","Seus dados foram atualizados.");
 }
 export async function logout() { await endSession(); redirect("/"); }
 
