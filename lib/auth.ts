@@ -80,7 +80,7 @@ export async function createPasswordReset(email: string): Promise<{ token?: stri
 }
 export async function completePasswordReset(token: string, newPassword: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("Link de recuperação inválido ou expirado.");
-  if (newPassword.length < 12 || newPassword.length > 128) throw new Error("A nova senha deve ter entre 12 e 128 caracteres.");
+  if (newPassword.length < 8 || newPassword.length > 128) throw new Error("A nova senha deve ter entre 8 e 128 caracteres.");
   const passwordHash = await hashPassword(newPassword);
   const tokenDigest = digest(token);
   await (await database()).transaction(async (tx) => {
