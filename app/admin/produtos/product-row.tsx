@@ -8,6 +8,7 @@ import { productDeleteAction, productEditAction } from "../../actions";
 export type TableProduct = {
   id: string; slug: string; sku: string; name: string; brand: string; category: string; item: string; gender: string; age_group: string;
   size: string; color: string; material: string; condition: string; description: string; price: number; floor: number; mode: string; status: string; featured: boolean; image: string | null;
+  owner_name: string | null; owner_email: string | null;
 };
 const statusLabel: Record<string, string> = { available: "Disponível", reserved: "Reservada", sold: "Vendida", withdrawn: "Retirada" };
 
@@ -37,6 +38,7 @@ export function ProductRow({ p, back, catalog }: { p: TableProduct; back: string
       </td>
       <td className="cell-center"><input form={f} type="checkbox" name="featured" defaultChecked={p.featured} aria-label="Destaque" /></td>
       <td><span className={"cell-status status-" + p.status}>{statusLabel[p.status] ?? p.status}</span><br /><small className="muted">{p.mode === "consigned" ? "Consignada" : "Própria"}</small></td>
+      <td className="cell-owner">{p.mode === "consigned" ? (p.owner_name ? <>{p.owner_name}{p.owner_email && <><br /><small className="muted">{p.owner_email}</small></>}</> : <span className="muted">Não informado</span>) : <span className="muted">D Novo</span>}</td>
       <td className="cell-actions">
         <form id={f} action={productEditAction}>
           <input type="hidden" name="id" value={p.id} />

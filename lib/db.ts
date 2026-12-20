@@ -7,7 +7,10 @@ export function database() {
   cache.dnovoDatabase ??= (async () => {
     const db = await openDatabase();
     if (!process.env.DATABASE_URL && !process.env.MYSQL_HOST && !process.env.MYSQL_URL) await setup(db);
-    else await ensureCatalogColumns(db);
+    else {
+      await ensureCatalogColumns(db);
+      if (process.env.DNOVO_DEMO !== "1") await removeDemoProducts(db);
+    }
     return db;
   })().catch((error) => {
     delete cache.dnovoDatabase;
@@ -38,6 +41,33 @@ async function ensureCatalogColumns(db: Database) {
     }
   } catch (error) {
     console.error("[dnovo:db] Não foi possível garantir as colunas do catálogo.", error);
+  }
+}
+/**
+ * Tira do banco real as peças de demonstração (marcas "Acervo 01/02/03", demo=true).
+ * Peças presas a pedidos ou liquidações só saem da loja (status withdrawn); as demais são apagadas. Idempotente.
+ */
+async function removeDemoProducts(db: Database) {
+  const fake = "(demo OR brand IN ('Acervo 01','Acervo 02','Acervo 03'))";
+  const linked = "(EXISTS(SELECT 1 FROM order_items o WHERE o.product_id=products.id) OR EXISTS(SELECT 1 FROM clearances c WHERE c.product_id=products.id) OR EXISTS(SELECT 1 FROM reservations r WHERE r.product_id=products.id))";
+  try {
+    await db.transaction(async (tx) => {
+      const ids = (await tx.query<{ id: string; locked: boolean }>(`SELECT id, ${linked} locked FROM products WHERE ${fake}`)).rows;
+      if (!ids.length) return;
+      for (const { id, locked } of ids) {
+        await tx.query("DELETE FROM cart WHERE product_id=$1", [id]);
+        await tx.query("DELETE FROM favorites WHERE product_id=$1", [id]);
+        if (locked) {
+          await tx.query("UPDATE products SET status=CASE WHEN status='sold' THEN status ELSE 'withdrawn' END, featured=false WHERE id=$1", [id]);
+        } else {
+          await tx.query("DELETE FROM price_history WHERE product_id=$1", [id]);
+          await tx.query("DELETE FROM products WHERE id=$1", [id]);
+        }
+      }
+      console.info("[dnovo:db] Peças de demonstração removidas:", ids.length);
+    });
+  } catch (error) {
+    console.error("[dnovo:db] Não foi possível remover as peças de demonstração.", error);
   }
 }
 export async function rows<T>(sql: string, params: unknown[] = [], executor?: Queryable) {
