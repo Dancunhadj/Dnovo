@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { database,one,rows } from "../../lib/db";
 import { advance,balances,dispatchBatch,transfer } from "../../lib/workflow";
-import { reserve,confirmPayment,canViewSoldProduct } from "../../lib/shop";
+import { reserve,confirmPayment,canViewSoldProduct,addToCart,cartHold } from "../../lib/shop";
 import { advanceReturn } from "../../lib/returns";
 import { advanceClearance, proposeClearance } from "../../lib/clearances";
 import { assignProductsCashback, createCashbackPromotion } from "../../lib/cashback";
@@ -57,8 +57,20 @@ describe("fluxo persistido",()=>{
   expect(row.sku).toMatch(/^DN-/);
   product=row.id;
  });
+ it("segura a peça no carrinho por 10 minutos e libera para outra cliente depois",async()=>{
+  await addToCart(buyerA,product);
+  expect((await cartHold(product))?.user_id).toBe(buyerA.id);
+  await expect(addToCart(buyerB,product)).rejects.toThrow("carrinho de outra cliente");
+  await expect(reserve(buyerB,address,false)).rejects.toThrow("vazio");
+  await rows("UPDATE cart SET added_at=now()-interval '11 minutes' WHERE product_id=$1",[product]);
+  expect(await cartHold(product)).toBeUndefined();
+  await addToCart(buyerB,product);
+  expect(await rows("SELECT user_id FROM cart WHERE product_id=$1",[product])).toEqual([{user_id:buyerB.id}]);
+  await rows("DELETE FROM cart WHERE product_id=$1",[product]);
+ });
  it("concede uma única reserva concorrente",async()=>{
-  await rows("INSERT INTO cart VALUES($1,$3),($2,$3)",[buyerA.id,buyerB.id,product]);
+  // Reservas de carrinho já vencidas: as duas clientes chegam juntas ao checkout.
+  await rows("INSERT INTO cart(user_id,product_id,added_at) VALUES($1,$3,'1970-01-01'),($2,$3,'1970-01-01')",[buyerA.id,buyerB.id,product]);
   await (await database()).transaction(tx=>transfer(tx,"test-credit",buyerA.id,"company","promo",4000,"integration"));
   const contest=await Promise.allSettled([reserve(buyerA,address,true),reserve(buyerB,address,false)]);
   expect(contest.filter(x=>x.status==="fulfilled")).toHaveLength(1);

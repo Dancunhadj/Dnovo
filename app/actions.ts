@@ -5,7 +5,7 @@ import { processUploadedPhotos } from "../lib/images";
 import { completePasswordReset, createPasswordReset, currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
 import { database, one, rows } from "../lib/db";
 import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
-import { confirmPayment, fulfill, initiateMercadoPagoCheckout, deleteProduct, reprice, reserve, updateProduct, type Order } from "../lib/shop";
+import { addToCart, confirmPayment, fulfill, initiateMercadoPagoCheckout, deleteProduct, reprice, reserve, updateProduct, type Order } from "../lib/shop";
 import { ageGroups, conditions, genders, share } from "../domain/rules";
 import { addCategory, addItem, isCatalogPair, removeCategory, removeItem, renameCategory, renameItem } from "../lib/catalog";
 import { sendMail, testSmtp } from "../lib/mailer";
@@ -176,9 +176,7 @@ export async function productAction(form:FormData) {
     if(action==="favorite") await rows("INSERT INTO favorites SELECT $1,id FROM products WHERE id=$2 ON CONFLICT DO NOTHING",[actor.id,id]);
     if(action==="unfavorite") await rows("DELETE FROM favorites WHERE user_id=$1 AND product_id=$2",[actor.id,id]);
     if(action==="add") {
-      const product=await one("SELECT id FROM products WHERE id=$1 AND status='available' AND owner_id IS DISTINCT FROM $2",[id,actor.id]);
-      if(!product) throw new Error("Esta peça está indisponível para compra.");
-      await rows("INSERT INTO cart VALUES($1,$2) ON CONFLICT DO NOTHING",[actor.id,id]);
+      await addToCart(actor,id);
     }
     if(action==="remove") await rows("DELETE FROM cart WHERE user_id=$1 AND product_id=$2",[actor.id,id]);
   } catch(error) { result(path,"erro",fail(error)); }

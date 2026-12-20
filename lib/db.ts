@@ -18,6 +18,12 @@ export function database() {
   });
   return cache.dnovoDatabase;
 }
+const CART_HOLD_SQL = `ALTER TABLE cart ADD COLUMN IF NOT EXISTS added_at timestamptz NOT NULL DEFAULT '1970-01-01T00:00:00Z';
+ALTER TABLE cart ALTER COLUMN added_at SET DEFAULT now();
+CREATE INDEX IF NOT EXISTS cart_product_added_idx ON cart(product_id, added_at);`;
+const CART_HOLD_MYSQL = `ALTER TABLE cart ADD COLUMN added_at DATETIME(6) NOT NULL DEFAULT '1970-01-01 00:00:00';
+ALTER TABLE cart ALTER COLUMN added_at SET DEFAULT (CURRENT_TIMESTAMP(6));
+CREATE INDEX cart_product_added_idx ON cart(product_id, added_at);`;
 /**
  * Garante as colunas de gênero, faixa e item e a ficha do cliente mesmo quando o deploy não rodou as migrações
  * e a tabela de notificações de comissão (mesmo SQL das migrações 012-014 / MySQL 003-005). Não bloqueia o site se falhar.
@@ -34,7 +40,11 @@ async function ensureCatalogColumns(db: Database) {
       const profile = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='users' AND column_name='profile'");
       if (Number(profile.rows[0]?.n) === 0) await run(await readFile(resolve("mysql/migrations/004_customer_profile.sql"), "utf8"));
       await run(await readFile(resolve("mysql/migrations/005_commission_notices.sql"), "utf8"));
+      const hold = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='cart' AND column_name='added_at'");
+      if (Number(hold.rows[0]?.n) === 0) await run(CART_HOLD_MYSQL);
     } else {
+      // SQL embutido (não depende de ler arquivos no servidor). Mesmo conteúdo da migração 016.
+      await run(CART_HOLD_SQL);
       await run(await readFile(resolve("supabase/migrations/012_catalog_fields.sql"), "utf8"));
       await run(await readFile(resolve("supabase/migrations/013_customer_profile.sql"), "utf8"));
       await run(await readFile(resolve("supabase/migrations/014_commission_notices.sql"), "utf8"));
