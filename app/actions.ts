@@ -35,7 +35,7 @@ export async function authenticate(form:FormData) {
   const path=register?"/cadastro":"/login";
   try {
     const email=emailSchema.parse(form.get("email"));
-    const password=text(register?12:1,128).parse(form.get("password"));
+    const password=text(register?8:1,128).parse(form.get("password"));
     const key=createHash("sha256").update(email).digest("hex");
     const rate=await one<{count:number}>(`INSERT INTO attempts VALUES($1,1,now()+interval '15 minutes') ON CONFLICT(key) DO UPDATE SET
       count=CASE WHEN attempts.until<=now() THEN 1 ELSE attempts.count+1 END,
@@ -92,7 +92,7 @@ export async function requestPasswordReset(form: FormData) {
 export async function resetPassword(form: FormData) {
   const token = String(form.get("token") ?? "");
   try {
-    const password = text(12, 128).parse(form.get("password"));
+    const password = text(8, 128).parse(form.get("password"));
     const confirm = String(form.get("confirm") ?? "");
     if (password !== confirm) throw new Error("As senhas informadas não coincidem.");
     await completePasswordReset(token, password);
