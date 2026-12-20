@@ -17,7 +17,7 @@ import {
   genders,
 } from "../../domain/rules";
 import { formatBpsPercent } from "../../lib/money";
-import { PRODUCT_SELECT, SHOPPABLE_SQL, type Order, type Product } from "../../lib/shop";
+import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, SHOPPABLE_SQL, releaseExpiredReservations, type Order, type Product } from "../../lib/shop";
 import { brandLogoVersions } from "../../lib/brands";
 import { getCatalog } from "../../lib/catalog";
 import { BrandLogo } from "../brand-logo";
@@ -87,10 +87,12 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
   if(page==="cadastrar-peca") return <div className="wrap page wizard-page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Cadastrar uma peça"><p>Uma pergunta por vez. Leva uns 3 minutos.</p></PageTitle><Notice query={query}/><PieceWizard action={submitPiece} catalog={await getCatalog()}/></div>;
   if(["favoritos","carrinho","checkout"].includes(page)) {
     const saved=page==="favoritos";
-    const [products,config]=await Promise.all([
+    const [products,config,holds]=await Promise.all([
       rows<Product>(`${PRODUCT_SELECT} JOIN ${saved?"favorites":"cart"} c ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL} ORDER BY p.name`,[actor.id]),
       commercial(),
+      saved?[]:rows<{product_id:string;minutes:number}>(`SELECT product_id,ceil(extract(epoch from (added_at+make_interval(mins=>${CART_HOLD_MINUTES})-now()))/60)::int minutes FROM cart WHERE user_id=$1`,[actor.id]),
     ]);
+    const holdMinutes=new Map(holds.map(h=>[h.product_id,h.minutes]));
     const subtotal=products.reduce((sum,p)=>sum+p.price,0);
     const coinTotal=products.reduce((sum,p)=>sum+calculatePieceCoins(p.price,config.coinRateCents,config.coinDiscountBps),0);
     const estimatedCashback=calculateOrderCashback(products,subtotal);
@@ -103,7 +105,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     return <div className="wrap page"><PageTitle title={saved?"Favoritos":page==="checkout"?"Finalizar pedido":"Carrinho"}/><Notice query={query}/>
       {!products.length?<><Empty>{saved?"Você ainda não favoritou peças.":"Seu carrinho está vazio."}</Empty><TextLink href="/comprar">Explorar o acervo</TextLink></>:saved?<><div className="product-grid">{visibleSaved.map(item=><ProductCard item={item} key={item.id} saved back="/favoritos" coinConfig={config}/>)}</div>{products.length>favLimit&&<div className="pager load-more"><Link className="button primary" href={"/favoritos?pagina="+(favBatches+1)} scroll={false}>Ver mais</Link></div>}</>:
       <div className="split">
-        <section className="panel"><h3>Peças selecionadas</h3>{products.map(p=><div className="row" key={p.id}><div className="thumb"><PieceImage src={p.image} name={p.name}/></div><div className="grow"><Link href={"/produto/"+p.slug}>{p.name}</Link><br/><small>{brl(p.price)} · {dnovoCoinFromPrice(p.price,config)}</small>{p.cashback_bps?<span className="discount-tag">+{formatBpsPercent(p.cashback_bps)}% cashback</span>:null}{p.status!=="available"&&<Status value={p.status}/>}</div>{page==="carrinho"&&<form action={productAction}><input type="hidden" name="id" value={p.id}/><input type="hidden" name="back" value="/carrinho"/><button className="button" name="action" value="remove">Remover</button></form>}</div>)}
+        <section className="panel"><h3>Peças selecionadas</h3>{products.map(p=><div className="row" key={p.id}><div className="thumb"><PieceImage src={p.image} name={p.name}/></div><div className="grow"><Link href={"/produto/"+p.slug}>{p.name}</Link><br/><small>{brl(p.price)} · {dnovoCoinFromPrice(p.price,config)}</small>{p.cashback_bps?<span className="discount-tag">+{formatBpsPercent(p.cashback_bps)}% cashback</span>:null}{p.status!=="available"&&<Status value={p.status}/>}{!saved&&p.status==="available"&&<><br/><small className="muted">{(holdMinutes.get(p.id)??0)>0?`Reservada para você por mais ${holdMinutes.get(p.id)} min`:"Reserva de 10 min encerrada: finalize logo, outra cliente pode levar"}</small></>}</div>{page==="carrinho"&&<form action={productAction}><input type="hidden" name="id" value={p.id}/><input type="hidden" name="back" value="/carrinho"/><button className="button" name="action" value="remove">Remover</button></form>}</div>)}
         <div className="row"><span>Subtotal em R$</span><strong>{brl(subtotal)}</strong></div>
         <div className="row"><span>Equivalente em DNovoCoin</span><strong>{formatCoins(coinTotal)}</strong></div>
         {estimatedCashback>0&&<div className="row"><span>Cashback estimado (crédito em DNovoCoin)</span><strong>+{formatCoins(centsToCoins(estimatedCashback,config.coinRateCents))}</strong></div>}
@@ -161,8 +163,9 @@ async function Catalog({page,query}:{page:string;query:Record<string,string|unde
   const ordering=sort==="menor"?"p.price ASC":sort==="maior"?"p.price DESC":sort==="desconto"?"(p.initial_price-p.price)::numeric/p.initial_price DESC":"p.published_at DESC";
   const batches=Math.min(100,Math.max(1,Math.floor(Number(query.pagina)||1)));
   const limit=batches*12;
+  await releaseExpiredReservations();
   const [products,config]=await Promise.all([
-    rows<Product>(`${PRODUCT_SELECT} WHERE p.status='available' AND ($1='' OR p.category=$1) AND ($2='' OR p.name ILIKE '%'||$2||'%' OR p.brand ILIKE '%'||$2||'%' OR p.description ILIKE '%'||$2||'%')
+    rows<Product>(`${PRODUCT_SELECT} WHERE p.status='available' AND ${NOT_IN_CART_HOLD_SQL} AND ($1='' OR p.category=$1) AND ($2='' OR p.name ILIKE '%'||$2||'%' OR p.brand ILIKE '%'||$2||'%' OR p.description ILIKE '%'||$2||'%')
       AND ($3='' OR p.brand=$3) AND ($4='' OR p.condition=$4) AND ($5='' OR p.size ILIKE $5) AND ($6='' OR p.color ILIKE $6) AND ($7='' OR p.material ILIKE $7)
       AND (NOT $8::boolean OR p.price<p.initial_price) AND (NOT $9::boolean OR p.featured)
       AND ($10::integer=0 OR p.price >= $10) AND ($11::integer=0 OR p.price <= $11)

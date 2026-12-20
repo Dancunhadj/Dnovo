@@ -16,6 +16,39 @@ import { createCheckoutPreference, isMercadoPagoConfigured, isPaymentEnabled } f
 
 /** Status em que a peça ainda aparece para clientes (carrinho e favoritos). Vendidas e retiradas saem da loja. */
 export const SHOPPABLE_SQL = "('available','reserved')";
+/** Minutos em que uma peça colocada no carrinho fica indisponível para as outras clientes. */
+export const CART_HOLD_MINUTES = 10;
+const HOLD_SQL = `h.added_at>now()-make_interval(mins=>${CART_HOLD_MINUTES})`;
+/** Filtro das vitrines (alias `p`): esconde peças que estão no carrinho de alguém há menos de 10 minutos. */
+export const NOT_IN_CART_HOLD_SQL = `NOT EXISTS(SELECT 1 FROM cart h WHERE h.product_id=p.id AND ${HOLD_SQL})`;
+/** Reserva de carrinho ativa da peça: quem segura e quantos minutos faltam. */
+export async function cartHold(productId:string,tx?:Queryable) {
+  return one<{user_id:string;minutes:number}>(`SELECT h.user_id,GREATEST(1,ceil(extract(epoch from (h.added_at+make_interval(mins=>${CART_HOLD_MINUTES})-now()))/60))::int minutes
+    FROM cart h WHERE h.product_id=$1 AND ${HOLD_SQL} ORDER BY h.added_at DESC LIMIT 1`,[productId],tx);
+}
+/**
+ * Coloca a peça no carrinho e a segura por 10 minutos. Se outra cliente a colocou no carrinho há menos de 10 minutos,
+ * recusa; carrinhos antigos de outras clientes perdem a peça (a reserva delas já venceu).
+ */
+export async function addToCart(user:User,productId:string) {
+  await (await database()).transaction(async tx=>{
+    const product=await one("SELECT id FROM products WHERE id=$1 AND status='available' AND owner_id IS DISTINCT FROM $2 FOR UPDATE",[productId,user.id],tx);
+    if(!product) throw new Error("Esta peça está indisponível para compra.");
+    const hold=await cartHold(productId,tx);
+    if(hold&&hold.user_id!==user.id) throw new Error(`Esta peça está no carrinho de outra cliente. Ela volta a ficar disponível em até ${hold.minutes} min.`);
+    await rows("DELETE FROM cart WHERE product_id=$1 AND user_id<>$2",[productId,user.id],tx);
+    await rows("INSERT INTO cart(user_id,product_id,added_at) VALUES($1,$2,now()) ON CONFLICT(user_id,product_id) DO UPDATE SET added_at=now()",[user.id,productId],tx);
+  });
+}
+const releaseCache = globalThis as typeof globalThis & { dnovoReleasedAt?: number };
+/** Devolve à loja peças de checkouts não pagos cujo prazo venceu. Roda no máximo uma vez por minuto por servidor. */
+export async function releaseExpiredReservations() {
+  const now=Date.now();
+  if(now-(releaseCache.dnovoReleasedAt??0)<60_000) return;
+  releaseCache.dnovoReleasedAt=now;
+  try { await (await database()).transaction(tx=>expireSandboxOrders(tx)); }
+  catch(error) { console.error("[dnovo:shop] Não foi possível liberar reservas vencidas.", error); }
+}
 export type Product = {
   id: string;
   slug: string;
@@ -119,6 +152,10 @@ export async function reserve(user:User,address:object,useCredit:boolean) {
     if(!products.length) throw new Error("Seu carrinho está vazio. As peças vendidas foram retiradas da loja.");
     if(products.some(p=>p.owner_id===user.id)) throw new Error("O carrinho contém uma peça sua, que não pode ser comprada por você.");
     if(products.some(p=>p.status!=="available")) throw new Error("Uma peça do carrinho está reservada por outra cliente no momento. Remova-a para continuar.");
+    for(const p of products) {
+      const hold=await cartHold(p.product_id,tx);
+      if(hold&&hold.user_id!==user.id) throw new Error("Uma peça do carrinho está no carrinho de outra cliente no momento. Remova-a para continuar.");
+    }
     const config=await commercial(tx);
     const wallet=useCredit?await balances(user.id,tx):{};
     const rawSubtotal=products.reduce((sum,p)=>sum+p.price,0);

@@ -4,7 +4,7 @@ import { Coins, Heart, ScanLine, ShieldCheck, ShoppingCart, Sparkles, Truck } fr
 import { one, rows } from "../../../lib/db";
 import { currentUser, permitted } from "../../../lib/auth";
 import { formatBpsPercent } from "../../../lib/money";
-import { PRODUCT_SELECT, canViewSoldProduct, type Product } from "../../../lib/shop";
+import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, canViewSoldProduct, cartHold, releaseExpiredReservations, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
 import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
 import { productAction } from "../../actions";
@@ -24,6 +24,7 @@ export async function generateMetadata({ params }: Pick<Params, "params">) {
 
 export default async function ProductPage({ params, searchParams }: Params) {
   const { slug } = await params;
+  await releaseExpiredReservations();
   const [item, viewer, query, config] = await Promise.all([
     one<Product>(`${PRODUCT_SELECT} WHERE p.slug=$1 AND p.status<>'withdrawn'`, [slug]),
     currentUser(),
@@ -34,14 +35,17 @@ export default async function ProductPage({ params, searchParams }: Params) {
   if (item.status === "sold" && !(await canViewSoldProduct(viewer, item))) notFound();
   const batches = Math.min(50, Math.max(1, Math.floor(Number(query.lote) || 1)));
   const limit = batches * 12;
-  const [saved, related, photos] = await Promise.all([
+  const [saved, related, photos, hold] = await Promise.all([
     viewer ? one("SELECT 1 FROM favorites WHERE product_id=$1 AND user_id=$2", [item.id, viewer.id]) : null,
     rows<Product>(
-      `${PRODUCT_SELECT} WHERE p.id<>$2 AND p.status='available' ORDER BY CASE WHEN p.category=$1 THEN 0 ELSE 1 END, p.published_at DESC, p.id LIMIT $3`,
+      `${PRODUCT_SELECT} WHERE p.id<>$2 AND p.status='available' AND ${NOT_IN_CART_HOLD_SQL} ORDER BY CASE WHEN p.category=$1 THEN 0 ELSE 1 END, p.published_at DESC, p.id LIMIT $3`,
       [item.category, item.id, limit + 1],
     ),
     item.demo ? [] : rows<{ id: string }>("SELECT id FROM photos WHERE submission_id=(SELECT submission_id FROM products WHERE id=$1) AND stage='submission' ORDER BY position", [item.id]),
+    item.status === "available" ? cartHold(item.id) : null,
   ]);
+  const heldByOther = Boolean(hold && hold.user_id !== viewer?.id);
+  const canBuy = item.status === "available" && !heldByOther;
   const gallery = [...new Set([item.image, ...photos.map((photo) => "/api/fotos/" + photo.id)].filter((src): src is string => Boolean(src)))];
   const visibleRelated = related.slice(0, limit);
   const href = "/produto/" + slug;
@@ -111,10 +115,14 @@ export default async function ProductPage({ params, searchParams }: Params) {
             ))}
           </dl>
           {item.demo && <p className="muted">Peça demonstrativa · imagem ilustrativa</p>}
+          {hold && heldByOther && (
+            <p className="notice">Esta peça está no carrinho de outra cliente. Ela volta a ficar disponível em até {hold.minutes} min.</p>
+          )}
+          {hold && !heldByOther && <p className="muted">Peça reservada no seu carrinho por mais {hold.minutes} min.</p>}
           <form action={productAction} className="buy-actions">
             <input type="hidden" name="id" value={item.id} />
             <input type="hidden" name="back" value={href} />
-            <button className="button primary grow" name="action" value="add" disabled={item.status !== "available"}>
+            <button className="button primary grow" name="action" value="add" disabled={!canBuy}>
               <ShoppingCart size={17} aria-hidden="true" />
               Adicionar ao carrinho
             </button>
@@ -140,7 +148,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
           </div>
         </section>
       </div>
-      {item.status === "available" && (
+      {canBuy && (
         <form action={productAction} className="mobile-buy-bar" aria-label="Compra rápida">
           <input type="hidden" name="id" value={item.id} />
           <input type="hidden" name="back" value={href} />
