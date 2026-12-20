@@ -505,7 +505,9 @@ export async function catalogAction(form: FormData) {
     else if (op === "remove-item") message = `Subcategoria ${await removeItem(actor, category, form.get("item"))} excluída.`;
     else throw new Error("Ação inválida.");
   } catch (error) {
-    result("/admin/categorias", "erro", fail(error));
+    console.error("[dnovo:catalog-action]", error);
+    const detail = error instanceof Error && "code" in error ? ` (${String((error as { code?: unknown }).code)}: ${error.message.slice(0, 160)})` : "";
+    result("/admin/categorias", "erro", fail(error) + detail);
   }
   result("/admin/categorias", "ok", message);
 }

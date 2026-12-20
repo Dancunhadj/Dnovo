@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { assertPermission, type User } from "./auth";
 import { database, one, rows } from "./db";
 import { audit } from "./workflow";
@@ -9,17 +7,45 @@ import { catalogItems as defaultItems, categories as defaultCategories } from ".
 export type Catalog = { categories: string[]; items: Record<string, string[]> };
 
 const isMysql = () => Boolean(process.env.MYSQL_URL || process.env.MYSQL_HOST);
+const PG_TABLES = `CREATE TABLE IF NOT EXISTS catalog_categories (
+  name text PRIMARY KEY CHECK (length(name) BETWEEN 1 AND 60),
+  position integer NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS catalog_items (
+  category text NOT NULL CHECK (length(category) BETWEEN 1 AND 60),
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+  position integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (category, name)
+);
+ALTER TABLE catalog_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalog_items ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN REVOKE ALL ON catalog_categories, catalog_items FROM anon; END IF;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN REVOKE ALL ON catalog_categories, catalog_items FROM authenticated; END IF;
+END $$;`;
+
+const MYSQL_TABLES = `CREATE TABLE IF NOT EXISTS catalog_categories (
+  name VARCHAR(60) PRIMARY KEY,
+  position INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS catalog_items (
+  category VARCHAR(60) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  position INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (category, name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`;
+
 const tableCache = globalThis as typeof globalThis & { dnovoCatalogTable?: Promise<void> };
 
 function defaults(): Catalog {
   return { categories: [...defaultCategories], items: Object.fromEntries(defaultCategories.map((c) => [c, [...defaultItems[c]]])) };
 }
 
-/** Cria as tabelas (mesmo SQL da migração 015 / MySQL 006) e grava a lista padrão na primeira vez. */
+/** Cria as tabelas (mesmo SQL da migração 015 / MySQL 006, embutido: o servidor de produção não lê arquivos do repositório) e grava a lista padrão na primeira vez. */
 export function ensureCatalogTable() {
   tableCache.dnovoCatalogTable ??= (async () => {
     const db = (await database()) as Awaited<ReturnType<typeof database>> & { exec?: (sql: string) => Promise<unknown> };
-    const sql = await readFile(resolve(isMysql() ? "mysql/migrations/006_catalog_taxonomy.sql" : "supabase/migrations/015_catalog_taxonomy.sql"), "utf8");
+    const sql = isMysql() ? MYSQL_TABLES : PG_TABLES;
     if (typeof db.exec === "function") await db.exec(sql);
     else await db.query(sql);
     const found = await one<{ n: number }>("SELECT COUNT(*) n FROM catalog_categories");
