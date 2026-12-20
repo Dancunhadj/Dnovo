@@ -77,6 +77,19 @@ export async function saveProfile(form:FormData) {
   } catch(error) { result("/meus-dados","erro",fail(error)); }
   result("/meus-dados","ok","Seus dados foram atualizados.");
 }
+export async function changePassword(form:FormData) {
+  try {
+    const actor=await user();
+    const current=String(form.get("current")??"");
+    const password=text(8,128).parse(form.get("password"));
+    if(password!==String(form.get("confirm")??"")) throw new Error("As senhas informadas não coincidem.");
+    const account=await one<{password:string}>("SELECT password FROM users WHERE id=$1",[actor.id]);
+    if(!await verifyPassword(current,account?.password)) throw new Error("A senha atual está incorreta.");
+    await rows("UPDATE users SET password=$2 WHERE id=$1",[actor.id,await hashPassword(password)]);
+    await rows("INSERT INTO audit(actor_id,entity,entity_id,action,detail) VALUES($1,'user',$1,'password.change','{}')",[actor.id]);
+  } catch(error) { result("/meus-dados","erro",fail(error)); }
+  result("/meus-dados","ok","Senha alterada com sucesso.");
+}
 export async function logout() { await endSession(); redirect("/"); }
 
 export async function requestPasswordReset(form: FormData) {

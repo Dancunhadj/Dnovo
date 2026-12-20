@@ -22,7 +22,7 @@ import { brandLogoVersions } from "../../lib/brands";
 import { getCatalog } from "../../lib/catalog";
 import { BrandLogo } from "../brand-logo";
 import { isMercadoPagoConfigured, isPaymentEnabled } from "../../lib/payments/mercadopago";
-import { authenticate, checkout, logout, productAction, requestPasswordReset, resetPassword, runPrices, saveProfile, submitPiece, walletAction } from "../actions";
+import { authenticate, changePassword, checkout, logout, productAction, requestPasswordReset, resetPassword, runPrices, saveProfile, submitPiece, walletAction } from "../actions";
 import { ProfileFields } from "../profile-fields";
 import { readProfile } from "../../domain/customer";
 import { Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } from "../ui";
@@ -81,7 +81,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     const data=await one<{profile:unknown;marketing_opt_in:boolean|number}>("SELECT profile,marketing_opt_in FROM users WHERE id=$1",[actor.id]);
     return <div className="wrap page"><div className="auth-card wide"><TextLink href="/conta">Minha conta</TextLink><PageTitle kicker="MINHA CONTA" title="Meus dados"><p>Mantenha sua ficha atualizada para receber sugestões de peças e marcas do seu estilo.</p></PageTitle><Notice query={query}/>
       <form className="panel stack" action={saveProfile}><label>Seu nome<input name="name" autoComplete="name" required minLength={2} defaultValue={actor.name}/></label><label>E-mail<input value={actor.email} disabled/></label>
-      <ProfileFields profile={readProfile(data?.profile)} marketing={Boolean(data?.marketing_opt_in)}/><SubmitButton>Salvar meus dados</SubmitButton></form></div></div>;
+      <ProfileFields profile={readProfile(data?.profile)} marketing={Boolean(data?.marketing_opt_in)}/><SubmitButton>Salvar meus dados</SubmitButton></form>
+      <form className="panel stack" action={changePassword} id="alterar-senha"><h2>Alterar minha senha</h2><PasswordInput label="Senha atual" name="current" autoComplete="current-password"/><PasswordInput label="Nova senha" name="password" autoComplete="new-password" minLength={8}/><PasswordInput label="Confirmar nova senha" name="confirm" autoComplete="new-password" minLength={8}/><SubmitButton>Alterar senha</SubmitButton></form></div></div>;
   }
   if(page==="cadastrar-peca") return <div className="wrap page wizard-page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Cadastrar uma peça"><p>Uma pergunta por vez. Leva uns 3 minutos.</p></PageTitle><Notice query={query}/><PieceWizard action={submitPiece} catalog={await getCatalog()}/></div>;
   if(["favoritos","carrinho","checkout"].includes(page)) {
