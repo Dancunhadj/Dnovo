@@ -21,15 +21,17 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   const categories = catalog.categories;
   const category = categories.find((c) => c === query.categoria) ?? "";
   const status = tabs.find(([s]) => s === query.status)?.[0] ?? "available";
+  const demo = process.env.DNOVO_DEMO === "1";
   const [items, counts] = await Promise.all([
     rows<TableProduct>(
-      `SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,price,floor,mode,status,featured,image FROM products
-       WHERE ($1='' OR name ILIKE $4 OR brand ILIKE $4 OR sku ILIKE $4 OR item ILIKE $4)
-         AND ($2='' OR category=$2) AND ($3='all' OR status=$3)
-       ORDER BY published_at DESC LIMIT 500`,
-      [term, category, status, "%" + term + "%"],
+      `SELECT p.id,p.slug,p.sku,p.name,p.brand,p.category,p.item,p.gender,p.age_group,p.size,p.color,p.material,p.condition,p.description,p.price,p.floor,p.mode,p.status,p.featured,p.image,u.name owner_name,u.email owner_email
+       FROM products p LEFT JOIN users u ON u.id=p.owner_id
+       WHERE ($5 OR NOT p.demo) AND ($1='' OR p.name ILIKE $4 OR p.brand ILIKE $4 OR p.sku ILIKE $4 OR p.item ILIKE $4 OR u.name ILIKE $4)
+         AND ($2='' OR p.category=$2) AND ($3='all' OR p.status=$3)
+       ORDER BY p.published_at DESC LIMIT 500`,
+      [term, category, status, "%" + term + "%", demo],
     ),
-    rows<{ status: string; n: number }>("SELECT status, count(*)::int n FROM products GROUP BY status"),
+    rows<{ status: string; n: number }>("SELECT status, count(*)::int n FROM products WHERE ($1 OR NOT demo) GROUP BY status", [demo]),
   ]);
   const count = (s: string) => (s === "all" ? counts.reduce((a, c) => a + c.n, 0) : counts.find((c) => c.status === s)?.n ?? 0);
   const href = (s: string) => "/admin/produtos?" + new URLSearchParams({ ...(term ? { q: term } : {}), ...(category ? { categoria: category } : {}), status: s });
@@ -50,7 +52,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
       </nav>
       <form className="admin-table-filters" method="get">
         <input type="hidden" name="status" value={status} />
-        <label>Buscar<input name="q" type="search" defaultValue={term} placeholder="Nome, marca, item ou código" /></label>
+        <label>Buscar<input name="q" type="search" defaultValue={term} placeholder="Nome, marca, item, código ou responsável" /></label>
         <label>Categoria<select name="categoria" defaultValue={category}><option value="">Todas</option>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
         <button className="button">Filtrar</button>
       </form>
@@ -63,7 +65,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
               <tr>
                 <th aria-label="Foto" />
                 <th>Código</th><th>Nome</th><th>Marca</th><th>Categoria</th><th>Item</th><th>Gênero</th><th>Faixa</th>
-                <th>Tam.</th><th>Estado</th><th>Preço (R$)</th><th>Destaque</th><th>Situação</th><th aria-label="Ações" />
+                <th>Tam.</th><th>Estado</th><th>Preço (R$)</th><th>Destaque</th><th>Situação</th><th>Responsável</th><th aria-label="Ações" />
               </tr>
             </thead>
             <tbody>

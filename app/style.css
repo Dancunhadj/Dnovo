@@ -2798,3 +2798,4 @@ label.check input { width: auto; margin-top: 3px; }
 .catalog-admin-items li .muted { text-align: right; }
 .catalog-admin-category .button { padding: 8px 14px; min-height: 0; }
 .catalog-admin-items input { padding-top: 8px; padding-bottom: 8px; }
+.cell-owner { min-width: 160px; }
