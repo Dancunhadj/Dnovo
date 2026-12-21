@@ -58,7 +58,17 @@ export function parseQuotes(data: unknown): ShippingOption[] {
     .sort((a, b) => a.priceCents - b.priceCents || a.days - b.days);
 }
 
-export class ShippingError extends Error {}
+export class ShippingError extends Error {
+  /** Diagnóstico da SuperFrete (status HTTP e motivo), sem dados sigilosos. */
+  constructor(message: string, readonly detail?: string) { super(message); }
+}
+function reason(data: unknown): string {
+  if (!data || typeof data !== "object") return "";
+  if (Array.isArray(data)) return data.map((q) => (q as ApiQuote)?.error).filter(Boolean).slice(0, 3).join(" | ");
+  const d = data as Record<string, unknown>;
+  const msg = d.message ?? d.error ?? d.errors;
+  return typeof msg === "string" ? msg : JSON.stringify(msg ?? d).slice(0, 300);
+}
 
 /** Cota o frete até o CEP para `pieces` peças. Lança ShippingError com mensagem para a cliente. */
 export async function quoteShipping(postal: string, pieces: number): Promise<ShippingOption[]> {
@@ -93,11 +103,12 @@ export async function quoteShipping(postal: string, pieces: number): Promise<Shi
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status !== 400) console.error("[dnovo:frete] SuperFrete respondeu", response.status, data);
-    throw new ShippingError("Não há opções de envio para este CEP.");
+    console.error("[dnovo:frete] SuperFrete respondeu", response.status, data);
+    const auth = response.status === 401 || response.status === 403;
+    throw new ShippingError(auth ? "Cálculo de frete indisponível no momento." : "Não há opções de envio para este CEP.", `HTTP ${response.status}: ${reason(data)}`.slice(0, 400));
   }
   const options = parseQuotes(data);
-  if (!options.length) throw new ShippingError("Não há opções de envio para este CEP.");
+  if (!options.length) throw new ShippingError("Não há opções de envio para este CEP.", `HTTP ${response.status}: ${reason(data)}`.slice(0, 400));
   return options;
 }
 
