@@ -446,4 +446,19 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   const paidOrder = await one<{ shipping: number }>("SELECT shipping FROM orders WHERE id=$1", [await reserve(shipBuyer, address, false, "1")]);
   expect(paidOrder.shipping).toBe(FRETE);
  });
+ it("aplica cupom de desconto no checkout, uma vez por cliente e respeitando o limite", async () => {
+  const { createCoupon } = await import("../../lib/coupons");
+  const admin = await actor("cupom-admin@example.test", "admin");
+  const buyer = await actor("cupom@example.test", "cliente");
+  await createCoupon(admin, { code: "teste10", kind: "percent", value: 1000, minAmount: 0, maxUses: 2, expiresAt: null });
+  const [prod, prod2] = await rows<{ id: string; price: number }>("SELECT id,price FROM products WHERE status='available' AND owner_id IS DISTINCT FROM $1 AND free_shipping ORDER BY id LIMIT 2", [buyer.id]).then(async r => r.length >= 2 ? r : rows<{ id: string; price: number }>("UPDATE products SET free_shipping=true WHERE id IN (SELECT id FROM products WHERE status='available' AND owner_id IS DISTINCT FROM $1 ORDER BY id LIMIT 2) RETURNING id,price", [buyer.id]));
+  if (!prod || !prod2) throw new Error("SEM PECAS");
+  await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod.id]);
+  await expect(reserve(buyer, address, false, undefined, "NAOEXISTE")).rejects.toThrow("Cupom inválido");
+  const orderId = await reserve(buyer, address, false, undefined, " teste10 ");
+  const order = await one<{ subtotal: number; discount: number; external_amount: number; coupon_code: string }>("SELECT subtotal,discount,external_amount,coupon_code FROM orders WHERE id=$1", [orderId]);
+  expect(order).toEqual({ subtotal: prod.price, discount: Math.floor(prod.price / 10), external_amount: prod.price - Math.floor(prod.price / 10), coupon_code: "TESTE10" });
+  await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod2.id]);
+  await expect(reserve(buyer, address, false, undefined, "TESTE10")).rejects.toThrow("já usou");
+ });
 });

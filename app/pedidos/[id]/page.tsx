@@ -39,6 +39,7 @@ export default async function OrderPage({params,searchParams}:{params:Promise<{i
     <div className="split"><section className="panel"><Status value={order.status}/>{order.tracking&&<p>Rastreamento: {order.tracking}</p>}
       {items.map(item=><div className="row" key={item.slug}><Link href={"/produto/"+item.slug}>{item.name}</Link><strong>{brl(item.price)}</strong></div>)}
       <div className="row"><span>Frete{shippingInfo?.name?` · ${shippingInfo.name}${shippingInfo.prazo?` (${shippingInfo.prazo})`:""}`:""}</span><strong>{order.shipping===0?"Grátis":brl(order.shipping)}</strong></div>
+      {(order.discount??0)>0&&<div className="row"><span>Cupom {order.coupon_code}</span><strong>−{brl(order.discount??0)}</strong></div>}
       {credits.map(c=><div className="row" key={c.account}><span>{{financial:"Saldo financeiro",principal:"DNovoCoin convertido",promo:"Bônus & Cashback DNovoCoin"}[c.account]}</span><strong>−{brl(c.amount)}</strong></div>)}
       <div className="row"><span>Total do pagamento</span><strong>{brl(order.external_amount)}</strong></div>
       {(order.cashback_amount??0)>0&&<div className="row"><span>{order.status==="paid"||order.status==="shipped"||order.status==="delivered"?"Cashback creditado na carteira":"Cashback previsto após pagamento"}</span><strong>+{formatCoins(centsToCoins(order.cashback_amount??0,config.coinRateCents))}</strong></div>}

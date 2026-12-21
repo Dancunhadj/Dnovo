@@ -192,7 +192,8 @@ export async function checkout(form:FormData) {
   try {
     const data=z.object({recipient:text(2,100),postal:z.string().regex(/^\d{5}-?\d{3}$/),street:text(),city:text(),region:z.string().regex(/^[A-Za-z]{2}$/),terms:z.literal("on")}).parse(Object.fromEntries(form));
     const service=form.get("shipping_service");
-    id=await reserve(await user(),data,form.get("credits")==="on",typeof service==="string"&&service?service:undefined);
+    const coupon=String(form.get("coupon")??"").trim();
+    id=await reserve(await user(),data,form.get("credits")==="on",typeof service==="string"&&service?service:undefined,coupon||undefined);
   } catch(error) { result("/checkout","erro",fail(error)); }
   redirect("/pedidos/"+id);
 }
@@ -568,4 +569,39 @@ export async function commissionPaidAction(form: FormData) {
     result("/admin/comissoes", "erro", fail(error));
   }
   result("/admin/comissoes", "ok", "Comissão marcada como paga.");
+}
+
+export async function createCouponAction(form: FormData) {
+  try {
+    const actor = await user();
+    const kind = z.enum(["percent", "fixed"]).parse(form.get("kind"));
+    const value = kind === "percent"
+      ? z.number().int().min(1).max(9000, "Desconto máximo de 90%.").parse(parsePercentToBps(form.get("value")))
+      : z.number().int().min(100, "Desconto mínimo de R$ 1,00.").max(100000000).parse(parseBrlToCents(form.get("value")));
+    const minAmount = z.number().int().min(0).max(100000000).parse(parseBrlToCents(form.get("minAmount")));
+    const usesRaw = String(form.get("maxUses") ?? "").trim();
+    const maxUses = usesRaw ? z.coerce.number().int().min(1).max(1000000).parse(usesRaw) : null;
+    const dateRaw = String(form.get("expiresAt") ?? "").trim();
+    const expiresAt = dateRaw ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(dateRaw) + "T23:59:59-03:00" : null;
+    const { createCoupon } = await import("../lib/coupons");
+    await createCoupon(actor, { code: String(form.get("code") ?? ""), kind, value, minAmount, maxUses, expiresAt });
+  } catch (error) {
+    result("/admin/cupons", "erro", fail(error));
+  }
+  result("/admin/cupons", "ok", "Cupom criado.");
+}
+
+export async function couponAction(form: FormData) {
+  let message = "Cupom atualizado.";
+  try {
+    const actor = await user();
+    const id = uuid.parse(form.get("id"));
+    const { deleteCoupon, setCouponActive } = await import("../lib/coupons");
+    const action = form.get("action");
+    if (action === "delete") { await deleteCoupon(actor, id); message = "Cupom excluído."; }
+    else await setCouponActive(actor, id, action === "activate");
+  } catch (error) {
+    result("/admin/cupons", "erro", fail(error));
+  }
+  result("/admin/cupons", "ok", message);
 }
