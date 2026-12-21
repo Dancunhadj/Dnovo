@@ -2688,6 +2688,12 @@ body.menu-open {
 .admin-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .admin-table tbody tr:hover { background: var(--surface); }
 .admin-table tr.is-dirty { background: #fbf4e6; }
+.admin-table tr.has-error { background: #f9e9e5; }
+.admin-table .cell-error { display: block; max-width: 280px; padding: 2px 8px; color: #9b3b2e; }
+.admin-save-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)) 16px; background: var(--paper); }
+.admin-save-bar p { margin: 0; font-size: 0.9rem; }
+.admin-save-bar p.is-error { color: #9b3b2e; }
+.admin-save-bar .button:disabled { opacity: 0.4; cursor: default; }
 .admin-table input:not([type="checkbox"]), .admin-table select { width: 100%; min-width: 120px; padding: 6px 8px; font: inherit; font-size: 0.85rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; }
 .admin-table input:not([type="checkbox"]):hover, .admin-table select:hover, .admin-table input:focus, .admin-table select:focus { border-color: var(--line); background: var(--white); }
 .admin-table input[readonly] { color: var(--taupe); }
@@ -2700,8 +2706,6 @@ body.menu-open {
 .admin-table .cell-photo img, .admin-table .cell-noimg { display: block; width: 44px; height: 44px; object-fit: cover; border-radius: var(--radius-sm); background: var(--sand); }
 .admin-table .cell-actions { white-space: nowrap; }
 .admin-table .cell-actions form { display: inline; margin-right: 8px; }
-.admin-table .cell-actions .button { padding: 6px 12px; }
-.admin-table .cell-actions .button:disabled { opacity: 0.4; cursor: default; }
 .admin-table .cell-status { white-space: nowrap; font-weight: 600; }
 .admin-table .status-available { color: var(--olive); }
 .admin-table .status-reserved { color: var(--gold); }

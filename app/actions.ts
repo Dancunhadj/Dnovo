@@ -477,8 +477,7 @@ export async function brandLogoAction(form: FormData) {
 
 export async function productEditAction(form: FormData) {
   const id = uuid.parse(form.get("id"));
-  const requested = String(form.get("back") ?? "");
-  const back = requested.startsWith("/admin/produtos") ? requested : "/admin/produtos/" + id;
+  const back = "/admin/produtos/" + id;
   try {
     const actor = await user();
     const fields = z.object({
@@ -492,6 +491,42 @@ export async function productEditAction(form: FormData) {
     result(back, "erro", fail(error));
   }
   result(back, "ok", "Peça atualizada.");
+}
+
+export type ProductRowEdit = {
+  id: string; name: string; brand: string; category: string; item: string; gender: string; age_group: string; size: string; condition: string;
+  price: string; featured: boolean; free_shipping: boolean;
+};
+export type ProductsSaveResult = { saved: string[]; errors: Record<string, string>; error?: string };
+
+/** Salva de uma vez as linhas alteradas em /admin/produtos. Uma linha com erro não impede as outras de serem salvas. */
+export async function productsSaveAction(edits: ProductRowEdit[]): Promise<ProductsSaveResult> {
+  const saved: string[] = [];
+  const errors: Record<string, string> = {};
+  try {
+    const actor = await user();
+    assertPermission(actor, "catalog");
+    const list = z.array(z.looseObject({ id: uuid })).min(1).max(500).parse(edits);
+    for (const edit of list) {
+      try {
+        const fields = z.object({
+          name: text(2), brand: text(), category: text(1, 60), item: text(1, 100), gender: z.enum(genders), age_group: z.enum(ageGroups), size: text(1, 40),
+          condition: z.enum(conditions), price: text(1, 40), featured: z.boolean(), free_shipping: z.boolean(),
+        }).parse(edit);
+        if (!(await isCatalogPair(fields.category, fields.item))) throw new Error("Escolha um item da categoria selecionada.");
+        // Campos que não aparecem na tabela continuam como estão no banco.
+        const current = await one<{ color: string; material: string; description: string }>("SELECT color,material,description FROM products WHERE id=$1", [edit.id]);
+        if (!current) throw new Error("Peça não encontrada.");
+        await updateProduct(actor, edit.id, { ...current, ...fields, price: parseBrlToCents(fields.price) });
+        saved.push(edit.id);
+      } catch (error) {
+        errors[edit.id] = fail(error);
+      }
+    }
+  } catch (error) {
+    return { saved, errors, error: fail(error) };
+  }
+  return { saved, errors };
 }
 
 export async function productDeleteAction(form: FormData) {
