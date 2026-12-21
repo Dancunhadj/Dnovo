@@ -187,7 +187,8 @@ export async function checkout(form:FormData) {
   let id:string;
   try {
     const data=z.object({recipient:text(2,100),postal:z.string().regex(/^\d{5}-?\d{3}$/),street:text(),city:text(),region:z.string().regex(/^[A-Za-z]{2}$/),terms:z.literal("on")}).parse(Object.fromEntries(form));
-    id=await reserve(await user(),data,form.get("credits")==="on");
+    const service=form.get("shipping_service");
+    id=await reserve(await user(),data,form.get("credits")==="on",typeof service==="string"&&service?service:undefined);
   } catch(error) { result("/checkout","erro",fail(error)); }
   redirect("/pedidos/"+id);
 }

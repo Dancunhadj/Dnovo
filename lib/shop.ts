@@ -12,6 +12,7 @@ import {
   share,
   splitCredits,
 } from "../domain/rules";
+import { formatDays, isShippingConfigured, quoteShipping, type ShippingOption } from "./shipping";
 import { createCheckoutPreference, isMercadoPagoConfigured, isPaymentEnabled } from "./payments/mercadopago";
 
 /** Status em que a peça ainda aparece para clientes (carrinho e favoritos). Vendidas e retiradas saem da loja. */
@@ -136,8 +137,22 @@ export async function expireSandboxOrders(tx:Queryable) {
     await audit(tx,null,"order",order.id,"expired");
   }
 }
-export async function reserve(user:User,address:object,useCredit:boolean) {
+/** Recalcula o frete no servidor (não confia no valor do navegador) para o serviço escolhido no checkout. */
+async function chosenShipping(user:User,postal:string,serviceId:string|undefined) {
+  if(!isShippingConfigured()) return null;
+  const count=await one<{n:number}>(`SELECT count(*)::int n FROM cart c JOIN products p ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL}`,[user.id]);
+  const pieces=Number(count?.n??0);
+  if(!pieces) return null;
+  const options=await quoteShipping(postal,pieces);
+  const option=options.find(o=>o.id===serviceId);
+  if(!option) throw new Error("Escolha uma forma de envio.");
+  return {option,pieces};
+}
+export async function reserve(user:User,address:Record<string,unknown>,useCredit:boolean,shippingService?:string) {
   if(!isPaymentEnabled()) throw new Error("Checkout indisponível. O provedor de pagamentos ainda não foi ativado.");
+  const quote=await chosenShipping(user,String(address.postal??""),shippingService);
+  const option:ShippingOption|null=quote?.option??null;
+  const delivery=option?{...address,shipping:{service:option.id,name:option.name,company:option.company,price:option.priceCents,prazo:formatDays(option)}}:address;
   return (await database()).transaction(async tx=>{
     await expireSandboxOrders(tx);
     await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE",[user.id],tx);
@@ -150,6 +165,7 @@ export async function reserve(user:User,address:object,useCredit:boolean) {
       LEFT JOIN cashback_promotions cp ON cp.id=p.cashback_promotion_id AND cp.active=true
       WHERE c.user_id=$1 ORDER BY p.id FOR UPDATE OF p`,[user.id],tx);
     if(!products.length) throw new Error("Seu carrinho está vazio. As peças vendidas foram retiradas da loja.");
+    if(quote&&quote.pieces!==products.length) throw new Error("Seu carrinho mudou. Confira o frete e tente novamente.");
     if(products.some(p=>p.owner_id===user.id)) throw new Error("O carrinho contém uma peça sua, que não pode ser comprada por você.");
     if(products.some(p=>p.status!=="available")) throw new Error("Uma peça do carrinho está reservada por outra cliente no momento. Remova-a para continuar.");
     for(const p of products) {
@@ -163,12 +179,12 @@ export async function reserve(user:User,address:object,useCredit:boolean) {
     const coinOnlyCredits=useCredit&&coinSubtotal>0?splitCredits(coinSubtotal,{principal:wallet.principal??0,promo:wallet.promo??0},config.promoLimitBps):null;
     const isFullCoinExchange=Boolean(coinOnlyCredits&&coinOnlyCredits.promo+coinOnlyCredits.principal===coinSubtotal);
     const subtotal=isFullCoinExchange?coinSubtotal:rawSubtotal;
-    const shipping=shippingCents;
+    const shipping=option?option.priceCents:shippingCents;
     const credits=isFullCoinExchange?coinOnlyCredits:useCredit?splitCredits(subtotal,wallet,config.promoLimitBps):null;
     const externalAmount=subtotal+shipping-(credits?credits.promo+credits.principal+credits.financial:0);
     const cashbackAmount=calculateOrderCashback(products,subtotal);
     const order=await one<{id:string}>(`INSERT INTO orders(user_id,status,subtotal,shipping,external_amount,cashback_amount,address,expires_at) VALUES($1,'pending',$2,$3,$4,$5,$6,now()+make_interval(mins=>$7)) RETURNING id`,
-      [user.id,subtotal,shipping,externalAmount,cashbackAmount,JSON.stringify(address),config.reserveMinutes],tx);
+      [user.id,subtotal,shipping,externalAmount,cashbackAmount,JSON.stringify(delivery),config.reserveMinutes],tx);
     for(const product of products) {
       await rows("INSERT INTO order_items VALUES($1,$2,$3,$4,$5,$6,$7)",[order.id,product.product_id,product.price,product.mode,product.commission_bps,product.owner_id,product.agreement_id],tx);
       await rows("INSERT INTO reservations(order_id,product_id) VALUES($1,$2)",[order.id,product.product_id],tx);
