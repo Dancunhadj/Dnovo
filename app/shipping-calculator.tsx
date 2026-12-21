@@ -26,7 +26,7 @@ function useQuote(pieces: number) {
       const data = await res.json();
       if (last.current !== digits) return;
       if (!res.ok) { setOptions(null); setError(data.error ?? "Não foi possível calcular o frete."); }
-      else setOptions(data.free ? [] : data.options);
+      else setOptions(data.options);
     } catch { setOptions(null); setError("Não foi possível calcular o frete agora."); }
     finally { if (last.current === digits) setLoading(false); }
   }, [pieces]);
@@ -48,9 +48,7 @@ export function ShippingCalculator({ pieces = 1 }: { pieces?: number }) {
         <a className="shipping-calc-help" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noreferrer">Não sei meu CEP</a>
       </form>
       {error && <p className="shipping-calc-error" role="alert">{error}</p>}
-      {options && (options.length === 0
-        ? <p className="muted">Frete grátis para este CEP.</p>
-        : <ul className="shipping-options" aria-live="polite">{options.map((o) => (
+      {options && options.length > 0 && (<ul className="shipping-options" aria-live="polite">{options.map((o) => (
             <li key={o.id}><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></li>
           ))}</ul>)}
     </div>
@@ -72,7 +70,6 @@ export function CheckoutShipping({ pieces, initialCep, subtotalCents }: { pieces
         {loading && <p className="muted">Calculando frete…</p>}
         {!loading && error && <p className="shipping-calc-error" role="alert">{error}</p>}
         {!loading && !error && !options && <p className="muted">Informe o CEP para ver as opções de envio.</p>}
-        {!loading && options?.length === 0 && <p className="muted">Frete grátis.</p>}
         {!loading && options && options.length > 0 && <ul className="shipping-options">{options.map((o) => (
           <li key={o.id}><label><input type="radio" name="shipping_service" value={o.id} checked={chosen?.id === o.id} onChange={() => setSelected(o.id)} required /><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></label></li>
         ))}</ul>}

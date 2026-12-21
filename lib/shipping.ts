@@ -1,7 +1,7 @@
 /**
  * Cálculo de frete pela SuperFrete (https://developers.superfrete.com).
  * Cada peça pesa 300 g por padrão e vai numa embalagem de 30 x 22 x 6 cm; a API monta a caixa para várias peças.
- * Sem SUPERFRETE_TOKEN e SUPERFRETE_CEP_ORIGEM o site segue com frete grátis.
+ * Sem SUPERFRETE_TOKEN e SUPERFRETE_CEP_ORIGEM o checkout fica bloqueado (não há frete grátis).
  */
 export const PIECE_WEIGHT_KG = 0.3;
 const PIECE_BOX = { height: 6, width: 22, length: 30 };

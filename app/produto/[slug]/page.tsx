@@ -11,7 +11,6 @@ import { productAction } from "../../actions";
 import { Notice, ProductCard, Status } from "../../ui";
 import { ProductGallery } from "../../product-gallery";
 import { ShippingCalculator } from "../../shipping-calculator";
-import { isShippingConfigured } from "../../../lib/shipping";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +47,6 @@ export default async function ProductPage({ params, searchParams }: Params) {
   ]);
   const heldByOther = Boolean(hold && hold.user_id !== viewer?.id);
   const canBuy = item.status === "available" && !heldByOther;
-  const shippingEnabled = isShippingConfigured();
   const gallery = [...new Set([item.image, ...photos.map((photo) => "/api/fotos/" + photo.id)].filter((src): src is string => Boolean(src)))];
   const visibleRelated = related.slice(0, limit);
   const href = "/produto/" + slug;
@@ -138,7 +136,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               <Heart size={19} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
             </button>
           </form>
-          {shippingEnabled && item.status === "available" && <ShippingCalculator />}
+          {item.status === "available" && <ShippingCalculator />}
           <div className="trust-box">
             <span>
               <ScanLine size={16} aria-hidden="true" /> Peça única inspecionada fisicamente pela curadoria D Novo
@@ -147,7 +145,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               <ShieldCheck size={16} aria-hidden="true" /> Preço fixo transparente, sem negociação entre usuários
             </span>
             <span>
-              <Truck size={16} aria-hidden="true" /> {shippingEnabled ? "Envio para todo o Brasil" : "Frete grátis"} · <Link href="/devolucoes">Trocas e devoluções</Link>
+              <Truck size={16} aria-hidden="true" /> Envio para todo o Brasil · <Link href="/devolucoes">Trocas e devoluções</Link>
             </span>
           </div>
         </section>

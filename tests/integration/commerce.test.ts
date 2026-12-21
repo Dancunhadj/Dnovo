@@ -1,4 +1,4 @@
-import { afterAll,beforeAll,describe,expect,it } from "vitest";
+import { afterAll,beforeAll,describe,expect,it,vi } from "vitest";
 import { mkdtemp,rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +21,8 @@ let piece:string;
 let product:string;
 let order:string;
 let winner:User;
-const address={recipient:"Teste"};
+const address={recipient:"Teste",postal:"20020050"};
+const FRETE=2500;
 async function actor(email:string,role:User["role"]) {
  return one<User>("INSERT INTO users(email,name,password,role) VALUES($1,'Teste','hash',$2) RETURNING id,email,name,role",[email,role]);
 }
@@ -30,6 +31,9 @@ beforeAll(async()=>{
  process.env.DNOVO_DATA_DIR=folder;
  process.env.DNOVO_PAYMENT_SANDBOX="1";
  process.env.DNOVO_DEMO="0";
+ process.env.SUPERFRETE_TOKEN="teste";
+ process.env.SUPERFRETE_CEP_ORIGEM="01001000";
+ vi.stubGlobal("fetch",async()=>Response.json([{id:1,name:"PAC",price:FRETE/100,delivery_time:5,company:{name:"Correios"},has_error:false}]));
  client=await actor("client@example.test","cliente");
  admin=await actor("admin@example.test","admin");
  buyerA=await actor("a@example.test","cliente");
@@ -61,7 +65,7 @@ describe("fluxo persistido",()=>{
   await addToCart(buyerA,product);
   expect((await cartHold(product))?.user_id).toBe(buyerA.id);
   await expect(addToCart(buyerB,product)).rejects.toThrow("carrinho de outra cliente");
-  await expect(reserve(buyerB,address,false)).rejects.toThrow("vazio");
+  await expect(reserve(buyerB,address,false,"1")).rejects.toThrow("vazio");
   await rows("UPDATE cart SET added_at=now()-interval '11 minutes' WHERE product_id=$1",[product]);
   expect(await cartHold(product)).toBeUndefined();
   await addToCart(buyerB,product);
@@ -72,7 +76,7 @@ describe("fluxo persistido",()=>{
   // Reservas de carrinho já vencidas: as duas clientes chegam juntas ao checkout.
   await rows("INSERT INTO cart(user_id,product_id,added_at) VALUES($1,$3,'1970-01-01'),($2,$3,'1970-01-01')",[buyerA.id,buyerB.id,product]);
   await (await database()).transaction(tx=>transfer(tx,"test-credit",buyerA.id,"company","promo",4000,"integration"));
-  const contest=await Promise.allSettled([reserve(buyerA,address,true),reserve(buyerB,address,false)]);
+  const contest=await Promise.allSettled([reserve(buyerA,address,true,"1"),reserve(buyerB,address,false,"1")]);
   expect(contest.filter(x=>x.status==="fulfilled")).toHaveLength(1);
   const result=contest.find(x=>x.status==="fulfilled");
   if(!result) throw new Error("Reserva ausente");
@@ -111,7 +115,7 @@ describe("fluxo persistido",()=>{
   const loser=winner.id===buyerA.id?buyerB:buyerA;
   expect(await one<{status:string}>("SELECT status FROM products WHERE id=$1",[product])).toEqual({status:"sold"});
   expect(await rows("SELECT * FROM cart WHERE product_id=$1",[product])).toHaveLength(0);
-  await expect(reserve(loser,address,false)).rejects.toThrow("vazio");
+  await expect(reserve(loser,address,false,"1")).rejects.toThrow("vazio");
   expect(await canViewSoldProduct(null,{id:product})).toBe(false);
   expect(await canViewSoldProduct(loser,{id:product})).toBe(false);
   expect(await canViewSoldProduct(winner,{id:product})).toBe(true);
@@ -255,7 +259,7 @@ describe("pagamentos Mercado Pago", () => {
     VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Bolsa MP','Marca','Bolsas','U','Preta','Couro','Excelente','Teste',10000,10000,7500,4000,'own','[0,500,1000,1500,2000,2500]','available',true)
     RETURNING id`, [client.id])).id;
    await rows("INSERT INTO cart VALUES($1,$2)", [mpBuyer.id, prodId]);
-   const mpOrderId = await reserve(mpBuyer, address, false);
+   const mpOrderId = await reserve(mpBuyer,address,false,"1");
    const mpOrder = await one<{ external_amount: number }>("SELECT external_amount FROM orders WHERE id=$1", [mpOrderId]);
 
    await Promise.all([
@@ -275,7 +279,7 @@ describe("pagamentos Mercado Pago", () => {
     VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Sapato MP','Marca','Calçados','37','Marrom','Couro','Excelente','Teste',10000,10000,7500,4000,'own','[0,500,1000,1500,2000,2500]','available',true)
     RETURNING id`, [client.id])).id;
    await rows("INSERT INTO cart VALUES($1,$2)", [mpBuyer.id, lateProdId]);
-   const lateOrderId = await reserve(mpBuyer, address, false);
+   const lateOrderId = await reserve(mpBuyer,address,false,"1");
    const lateOrder = await one<{ external_amount: number }>("SELECT external_amount FROM orders WHERE id=$1", [lateOrderId]);
    await rows("UPDATE orders SET status='cancelled' WHERE id=$1", [lateOrderId]);
    await rows("UPDATE reservations SET active=false WHERE order_id=$1", [lateOrderId]);
@@ -379,7 +383,7 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
 
   const cbBuyer = await actor("cashback-buyer@example.test", "cliente");
   await rows("INSERT INTO cart VALUES($1,$2)", [cbBuyer.id, smallProd]);
-  const smallOrderId = await reserve(cbBuyer, address, false);
+  const smallOrderId = await reserve(cbBuyer,address,false,"1");
   const smallOrder = await one<{ external_amount: number; cashback_amount: number }>(
    "SELECT external_amount, cashback_amount FROM orders WHERE id=$1",
    [smallOrderId],
@@ -389,7 +393,7 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   expect((await balances(cbBuyer.id)).promo ?? 0).toBe(0);
 
   await rows("INSERT INTO cart VALUES($1,$2)", [cbBuyer.id, eligibleProd]);
-  const eligibleOrderId = await reserve(cbBuyer, address, false);
+  const eligibleOrderId = await reserve(cbBuyer,address,false,"1");
   const eligibleOrder = await one<{ external_amount: number; cashback_amount: number }>(
    "SELECT external_amount, cashback_amount FROM orders WHERE id=$1",
    [eligibleOrderId],
@@ -418,15 +422,15 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
    transfer(tx, "seed-coin-" + coinBuyer.id, coinBuyer.id, "company", "principal", 18000, "integration"),
   );
   await rows("INSERT INTO cart VALUES($1,$2)", [coinBuyer.id, consignedProd]);
-  const coinOrderId = await reserve(coinBuyer, address, true);
+  const coinOrderId = await reserve(coinBuyer,address,true,"1");
   const coinOrder = await one<{ subtotal: number; external_amount: number }>(
    "SELECT subtotal, external_amount FROM orders WHERE id=$1",
    [coinOrderId],
   );
-  expect(coinOrder).toEqual({ subtotal: 18000, external_amount: 0 });
+  expect(coinOrder).toEqual({ subtotal: 18000, external_amount: FRETE });
   expect((await balances(coinBuyer.id)).principal).toBe(0);
 
-  await confirmPayment(coinOrderId, "coin-pay-" + coinOrderId, 0, coinBuyer.id);
+  await confirmPayment(coinOrderId, "coin-pay-" + coinOrderId, FRETE, coinBuyer.id);
   const payout = await one<{ amount: number }>("SELECT amount FROM payouts WHERE order_id=$1", [coinOrderId]);
   expect(payout.amount).toBe(12000);
  });
