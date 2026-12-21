@@ -1,5 +1,4 @@
 export const categories = ["Roupas", "Bolsas", "Calçados", "Acessórios"] as const;
-export const shippingCents = 0; // Frete grátis para todos os pedidos (dez/2026).
 export const genders = ["Feminino", "Masculino", "Unissex"] as const;
 export const ageGroups = ["Adulto", "Infantil"] as const;
 /** Itens (subgrupos) de cada categoria. "Outros" garante que nenhuma peça fique sem lugar. */

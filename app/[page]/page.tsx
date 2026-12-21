@@ -12,7 +12,6 @@ import {
   date,
   dnovoCoinFromPrice,
   formatCoins,
-  shippingCents,
   ageGroups,
   genders,
 } from "../../domain/rules";
@@ -25,7 +24,6 @@ import { isMercadoPagoConfigured, isPaymentEnabled } from "../../lib/payments/me
 import { authenticate, changePassword, checkout, logout, productAction, requestPasswordReset, resetPassword, runPrices, saveProfile, submitPiece, walletAction } from "../actions";
 import { ProfileFields } from "../profile-fields";
 import { CheckoutShipping } from "../shipping-calculator";
-import { isShippingConfigured } from "../../lib/shipping";
 import { readProfile } from "../../domain/customer";
 import { Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } from "../ui";
 import { CartTimer } from "../cart-timer";
@@ -98,7 +96,6 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     ]);
     const ficha=readProfile(fichaRow?.profile);
     const fichaStreet=[[ficha.street,ficha.number].filter(Boolean).join(", "),ficha.complement,ficha.district].filter(Boolean).join(" - ");
-    const shippingEnabled=isShippingConfigured();
     const holdSecs=new Map(holds.map(h=>[h.product_id,h.seconds]));
     const activeHolds=holds.filter(h=>h.seconds>0&&products.some(p=>p.id===h.product_id&&p.status==="available"));
     const holdSeconds=activeHolds.length?Math.min(...activeHolds.map(h=>h.seconds)):0;
@@ -119,9 +116,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
         <div className="row"><span>Equivalente em DNovoCoin</span><strong>{formatCoins(coinTotal)}</strong></div>
         {estimatedCashback>0&&<div className="row"><span>Cashback estimado (crédito em DNovoCoin)</span><strong>+{formatCoins(centsToCoins(estimatedCashback,config.coinRateCents))}</strong></div>}
         {missingCashback&&missingCashback.cashback_min_amount&&<p className="muted">Faltam {brl(missingCashback.cashback_min_amount-subtotal)} para ativar {formatBpsPercent(missingCashback.cashback_bps)}% de cashback na promoção {missingCashback.cashback_name}.</p>}
-        {paymentEnabled&&<div className="row"><span>Frete</span><strong>{shippingEnabled?(page==="checkout"?"Conforme a forma de envio":"Calculado no checkout"):shippingCents===0?"Grátis":brl(shippingCents)}</strong></div>}
+        {paymentEnabled&&<div className="row"><span>Frete</span><strong>{page==="checkout"?"Conforme a forma de envio":"Calculado no checkout"}</strong></div>}
         {page==="carrinho"&&<Link className="button primary" href="/checkout">Continuar para checkout</Link>}</section>
-        {page==="checkout"&&(paymentEnabled?<form action={checkout} className="panel fields"><h3 className="span-2">Entrega</h3><label>Destinatário<input name="recipient" autoComplete="name" required defaultValue={actor.name}/></label>{shippingEnabled?<CheckoutShipping pieces={products.length} initialCep={ficha.postal??""} subtotalCents={subtotal}/>:<label>CEP<input name="postal" autoComplete="postal-code" required pattern="[0-9]{5}-?[0-9]{3}" defaultValue={ficha.postal??""}/></label>}<label className="span-2">Endereço completo<input name="street" autoComplete="street-address" required defaultValue={fichaStreet}/></label><label>Cidade<input name="city" autoComplete="address-level2" required defaultValue={ficha.city??""}/></label><label>UF<input name="region" autoComplete="address-level1" required minLength={2} maxLength={2} defaultValue={ficha.state??""}/></label><label className="span-2"><input type="checkbox" name="credits"/>Aplicar saldo e DNovoCoin elegíveis</label><label className="span-2"><input type="checkbox" name="terms" required/>Aceito os <Link href="/termos">{mpActive?"termos de compra":"termos sandbox-v1"}</Link></label><p className="span-2 muted">{mpActive?"Pagamento seguro via Mercado Pago (Pix ou Cartão de crédito).":"Pagamento Pix simulado. Nenhuma cobrança real será efetuada."}</p><button className="button primary span-2">Reservar e revisar pagamento</button></form>:<Empty>Checkout indisponível até a ativação do provedor.</Empty>)}
+        {page==="checkout"&&(paymentEnabled?<form action={checkout} className="panel fields"><h3 className="span-2">Entrega</h3><label>Destinatário<input name="recipient" autoComplete="name" required defaultValue={actor.name}/></label><CheckoutShipping pieces={products.length} initialCep={ficha.postal??""} subtotalCents={subtotal}/><label className="span-2">Endereço completo<input name="street" autoComplete="street-address" required defaultValue={fichaStreet}/></label><label>Cidade<input name="city" autoComplete="address-level2" required defaultValue={ficha.city??""}/></label><label>UF<input name="region" autoComplete="address-level1" required minLength={2} maxLength={2} defaultValue={ficha.state??""}/></label><label className="span-2"><input type="checkbox" name="credits"/>Aplicar saldo e DNovoCoin elegíveis</label><label className="span-2"><input type="checkbox" name="terms" required/>Aceito os <Link href="/termos">{mpActive?"termos de compra":"termos sandbox-v1"}</Link></label><p className="span-2 muted">{mpActive?"Pagamento seguro via Mercado Pago (Pix ou Cartão de crédito).":"Pagamento Pix simulado. Nenhuma cobrança real será efetuada."}</p><button className="button primary span-2">Reservar e revisar pagamento</button></form>:<Empty>Checkout indisponível até a ativação do provedor.</Empty>)}
       </div>}</div>;
   }
   if(page==="carteira") {

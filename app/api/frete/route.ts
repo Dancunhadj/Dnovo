@@ -1,9 +1,8 @@
-import { isShippingConfigured, quoteShipping, ShippingError } from "../../../lib/shipping";
+import { quoteShipping, ShippingError } from "../../../lib/shipping";
 
 /** GET /api/frete?cep=01001000&pecas=1 → opções de envio da SuperFrete. */
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
-  if (!isShippingConfigured()) return Response.json({ free: true, options: [] });
   try {
     const options = await quoteShipping(params.get("cep") ?? "", Number(params.get("pecas") ?? 1));
     return Response.json({ options });

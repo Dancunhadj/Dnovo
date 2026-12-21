@@ -8,11 +8,10 @@ import {
   calculateOrderCashback,
   calculatePrice,
   initialPriceFor,
-  shippingCents,
   share,
   splitCredits,
 } from "../domain/rules";
-import { formatDays, isShippingConfigured, quoteShipping, type ShippingOption } from "./shipping";
+import { formatDays, quoteShipping, type ShippingOption } from "./shipping";
 import { createCheckoutPreference, isMercadoPagoConfigured, isPaymentEnabled } from "./payments/mercadopago";
 
 /** Status em que a peça ainda aparece para clientes (carrinho e favoritos). Vendidas e retiradas saem da loja. */
@@ -139,7 +138,6 @@ export async function expireSandboxOrders(tx:Queryable) {
 }
 /** Recalcula o frete no servidor (não confia no valor do navegador) para o serviço escolhido no checkout. */
 async function chosenShipping(user:User,postal:string,serviceId:string|undefined) {
-  if(!isShippingConfigured()) return null;
   const count=await one<{n:number}>(`SELECT count(*)::int n FROM cart c JOIN products p ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL}`,[user.id]);
   const pieces=Number(count?.n??0);
   if(!pieces) return null;
@@ -179,7 +177,7 @@ export async function reserve(user:User,address:Record<string,unknown>,useCredit
     const coinOnlyCredits=useCredit&&coinSubtotal>0?splitCredits(coinSubtotal,{principal:wallet.principal??0,promo:wallet.promo??0},config.promoLimitBps):null;
     const isFullCoinExchange=Boolean(coinOnlyCredits&&coinOnlyCredits.promo+coinOnlyCredits.principal===coinSubtotal);
     const subtotal=isFullCoinExchange?coinSubtotal:rawSubtotal;
-    const shipping=option?option.priceCents:shippingCents;
+    const shipping=option?option.priceCents:0;
     const credits=isFullCoinExchange?coinOnlyCredits:useCredit?splitCredits(subtotal,wallet,config.promoLimitBps):null;
     const externalAmount=subtotal+shipping-(credits?credits.promo+credits.principal+credits.financial:0);
     const cashbackAmount=calculateOrderCashback(products,subtotal);
