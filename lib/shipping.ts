@@ -1,10 +1,10 @@
 /**
  * Cálculo de frete pela SuperFrete (https://developers.superfrete.com).
- * Cada peça pesa 1 kg e vai numa embalagem de 40 x 40 x 40 cm (premissa definida em dez/2026); a API monta a caixa para várias peças.
+ * Cada peça pesa até 999 g e vai numa embalagem de 20 x 30 x 35 cm (premissa definida em dez/2026); a API monta a caixa para várias peças.
  * Sem SUPERFRETE_TOKEN e SUPERFRETE_CEP_ORIGEM o checkout fica bloqueado (não há frete grátis).
  */
-export const PIECE_WEIGHT_KG = 1;
-const PIECE_BOX = { height: 40, width: 40, length: 40 };
+export const PIECE_WEIGHT_KG = 0.999;
+const PIECE_BOX = { height: 20, width: 30, length: 35 };
 /** 1 PAC, 2 SEDEX, 17 Mini Envios (Correios), 3 Jadlog, 31 Loggi. */
 const DEFAULT_SERVICES = "1,2,17,3,31";
 
