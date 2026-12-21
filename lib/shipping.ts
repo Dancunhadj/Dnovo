@@ -1,9 +1,12 @@
 /**
  * Cálculo de frete pela SuperFrete (https://developers.superfrete.com).
- * Cada peça pesa até 999 g e vai numa embalagem de 20 x 30 x 35 cm (premissa definida em dez/2026); a API monta a caixa para várias peças.
+ * Embalagem padrão: 20 x 30 x 35 cm, até 999 g, com até 5 peças (premissa definida em dez/2026). Acima de 5 peças, mais caixas; a API monta a caixa para várias peças.
  * Sem SUPERFRETE_TOKEN e SUPERFRETE_CEP_ORIGEM o checkout fica bloqueado (não há frete grátis).
  */
 export const PIECE_WEIGHT_KG = 0.999;
+/** Peças por caixa padrão. */
+export const PIECES_PER_BOX = 5;
+export const boxesFor = (pieces: number) => Math.max(1, Math.ceil(pieces / PIECES_PER_BOX));
 const PIECE_BOX = { height: 20, width: 30, length: 35 };
 /** 1 PAC, 2 SEDEX, 17 Mini Envios (Correios), 3 Jadlog, 31 Loggi. */
 const DEFAULT_SERVICES = "1,2,17,3,31";
@@ -96,7 +99,7 @@ export async function quoteShipping(postal: string, pieces: number): Promise<Shi
         to: { postal_code: to },
         services: config.services,
         options: { own_hand: false, receipt: false, insurance_value: 0, use_insurance_value: false },
-        products: [{ quantity, weight: PIECE_WEIGHT_KG, ...PIECE_BOX }],
+        products: [{ quantity: boxesFor(quantity), weight: PIECE_WEIGHT_KG, ...PIECE_BOX }],
       }),
       signal: AbortSignal.timeout(10_000),
       cache: "no-store",

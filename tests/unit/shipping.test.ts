@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDays, parseQuotes } from "../../lib/shipping";
+import { boxesFor, formatDays, parseQuotes } from "../../lib/shipping";
 
 describe("parseQuotes (SuperFrete)", () => {
   it("ignora serviços com erro e ordena por preço", () => {
@@ -16,5 +16,11 @@ describe("parseQuotes (SuperFrete)", () => {
   it("aceita resposta inválida", () => {
     expect(parseQuotes(null)).toEqual([]);
     expect(parseQuotes({ message: "x" })).toEqual([]);
+  });
+});
+
+describe("boxesFor", () => {
+  it("leva até 5 peças por caixa", () => {
+    expect([1, 5, 6, 10, 11].map(boxesFor)).toEqual([1, 1, 2, 2, 3]);
   });
 });
