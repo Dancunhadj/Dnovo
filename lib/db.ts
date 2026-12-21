@@ -27,6 +27,32 @@ CREATE INDEX cart_product_added_idx ON cart(product_id, added_at);`;
 /** Mesmo SQL das migrações 017 (Postgres) / 008 (MySQL): frete grátis por peça. */
 const FREE_SHIPPING_SQL = "ALTER TABLE products ADD COLUMN IF NOT EXISTS free_shipping boolean NOT NULL DEFAULT false;";
 const FREE_SHIPPING_MYSQL = "ALTER TABLE products ADD COLUMN free_shipping BOOLEAN NOT NULL DEFAULT FALSE;";
+/** Mesmo SQL da migração 018 (Postgres): cupons de desconto. */
+const COUPONS_SQL = `CREATE TABLE IF NOT EXISTS coupons (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ code text NOT NULL UNIQUE,
+ kind text NOT NULL CHECK(kind IN ('percent','fixed')),
+ value integer NOT NULL CHECK(value>0),
+ min_amount integer NOT NULL DEFAULT 0 CHECK(min_amount>=0),
+ max_uses integer CHECK(max_uses IS NULL OR max_uses>0),
+ expires_at timestamptz,
+ active boolean NOT NULL DEFAULT true,
+ created_by uuid REFERENCES users,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_id uuid REFERENCES coupons;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount integer NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS orders_coupon_idx ON orders(coupon_id);
+ALTER TABLE coupons ENABLE ROW LEVEL SECURITY;`;
+const COUPONS_MYSQL = `CREATE TABLE IF NOT EXISTS coupons (
+  id CHAR(36) PRIMARY KEY DEFAULT (UUID()), code VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL, value BIGINT NOT NULL,
+  min_amount BIGINT NOT NULL DEFAULT 0, max_uses INT NULL, expires_at DATETIME(6) NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by CHAR(36) NULL, created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), UNIQUE KEY uq_coupon_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE orders ADD COLUMN coupon_id CHAR(36) NULL;
+ALTER TABLE orders ADD COLUMN coupon_code VARCHAR(40) NULL;
+ALTER TABLE orders ADD COLUMN discount BIGINT NOT NULL DEFAULT 0;`;
 /**
  * Garante as colunas de gênero, faixa e item e a ficha do cliente mesmo quando o deploy não rodou as migrações
  * e a tabela de notificações de comissão (mesmo SQL das migrações 012-014 / MySQL 003-005). Não bloqueia o site se falhar.
@@ -47,10 +73,13 @@ async function ensureCatalogColumns(db: Database) {
       if (Number(hold.rows[0]?.n) === 0) await run(CART_HOLD_MYSQL);
       const free = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='products' AND column_name='free_shipping'");
       if (Number(free.rows[0]?.n) === 0) await run(FREE_SHIPPING_MYSQL);
+      const coupons = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='discount'");
+      if (Number(coupons.rows[0]?.n) === 0) await run(COUPONS_MYSQL);
     } else {
       // SQL embutido (não depende de ler arquivos no servidor). Mesmo conteúdo da migração 016.
       await run(CART_HOLD_SQL);
       await run(FREE_SHIPPING_SQL);
+      await run(COUPONS_SQL);
       await run(await readFile(resolve("supabase/migrations/012_catalog_fields.sql"), "utf8"));
       await run(await readFile(resolve("supabase/migrations/013_customer_profile.sql"), "utf8"));
       await run(await readFile(resolve("supabase/migrations/014_commission_notices.sql"), "utf8"));
