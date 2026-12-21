@@ -26,6 +26,7 @@ import { authenticate, changePassword, checkout, logout, productAction, requestP
 import { ProfileFields } from "../profile-fields";
 import { readProfile } from "../../domain/customer";
 import { Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } from "../ui";
+import { CartTimer } from "../cart-timer";
 import { PasswordInput } from "../password-input";
 import { SubmitButton } from "../submit-button";
 import { PieceWizard } from "../piece-wizard";
@@ -90,9 +91,11 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     const [products,config,holds]=await Promise.all([
       rows<Product>(`${PRODUCT_SELECT} JOIN ${saved?"favorites":"cart"} c ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL} ORDER BY p.name`,[actor.id]),
       commercial(),
-      saved?[]:rows<{product_id:string;minutes:number}>(`SELECT product_id,ceil(extract(epoch from (added_at+make_interval(mins=>${CART_HOLD_MINUTES})-now()))/60)::int minutes FROM cart WHERE user_id=$1`,[actor.id]),
+      saved?[]:rows<{product_id:string;minutes:number;seconds:number}>(`SELECT product_id,ceil(extract(epoch from (added_at+make_interval(mins=>${CART_HOLD_MINUTES})-now()))/60)::int minutes,floor(extract(epoch from (added_at+make_interval(mins=>${CART_HOLD_MINUTES})-now())))::int seconds FROM cart WHERE user_id=$1`,[actor.id]),
     ]);
     const holdMinutes=new Map(holds.map(h=>[h.product_id,h.minutes]));
+    const activeHolds=holds.filter(h=>h.seconds>0&&products.some(p=>p.id===h.product_id&&p.status==="available"));
+    const holdSeconds=activeHolds.length?Math.min(...activeHolds.map(h=>h.seconds)):0;
     const subtotal=products.reduce((sum,p)=>sum+p.price,0);
     const coinTotal=products.reduce((sum,p)=>sum+calculatePieceCoins(p.price,config.coinRateCents,config.coinDiscountBps),0);
     const estimatedCashback=calculateOrderCashback(products,subtotal);
@@ -102,7 +105,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     const favBatches=Math.min(100,Math.max(1,Math.floor(Number(query.pagina)||1)));
     const favLimit=favBatches*12;
     const visibleSaved=saved?products.slice(0,favLimit):products;
-    return <div className="wrap page"><PageTitle title={saved?"Favoritos":page==="checkout"?"Finalizar pedido":"Carrinho"}/><Notice query={query}/>
+    return <div className="wrap page">{!saved&&holdSeconds>0&&<CartTimer seconds={holdSeconds}/>}<PageTitle title={saved?"Favoritos":page==="checkout"?"Finalizar pedido":"Carrinho"}/><Notice query={query}/>
       {!products.length?<><Empty>{saved?"Você ainda não favoritou peças.":"Seu carrinho está vazio."}</Empty><TextLink href="/comprar">Explorar o acervo</TextLink></>:saved?<><div className="product-grid">{visibleSaved.map(item=><ProductCard item={item} key={item.id} saved back="/favoritos" coinConfig={config}/>)}</div>{products.length>favLimit&&<div className="pager load-more"><Link className="button primary" href={"/favoritos?pagina="+(favBatches+1)} scroll={false}>Ver mais</Link></div>}</>:
       <div className="split">
         <section className="panel"><h3>Peças selecionadas</h3>{products.map(p=><div className="row" key={p.id}><div className="thumb"><PieceImage src={p.image} name={p.name}/></div><div className="grow"><Link href={"/produto/"+p.slug}>{p.name}</Link><br/><small>{brl(p.price)} · {dnovoCoinFromPrice(p.price,config)}</small>{p.cashback_bps?<span className="discount-tag">+{formatBpsPercent(p.cashback_bps)}% cashback</span>:null}{p.status!=="available"&&<Status value={p.status}/>}{!saved&&p.status==="available"&&<><br/><small className="muted">{(holdMinutes.get(p.id)??0)>0?`Reservada para você por mais ${holdMinutes.get(p.id)} min`:"Reserva de 10 min encerrada: finalize logo, outra cliente pode levar"}</small></>}</div>{page==="carrinho"&&<form action={productAction}><input type="hidden" name="id" value={p.id}/><input type="hidden" name="back" value="/carrinho"/><button className="button" name="action" value="remove">Remover</button></form>}</div>)}
