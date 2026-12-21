@@ -121,6 +121,7 @@ export function ProductCard({
           <span>{dnovoCoinFromPrice(item.price, coinConfig)}</span>
           {coinDiscountBps > 0 && <span className="coin-discount-tag">-{formatBpsPercent(coinDiscountBps)}%</span>}
         </div>
+        {item.free_shipping && <small className="free-shipping-tag">Frete grátis</small>}
       </Link>
     </article>
   );

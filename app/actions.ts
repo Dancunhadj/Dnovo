@@ -482,7 +482,7 @@ export async function productEditAction(form: FormData) {
     }).parse(Object.fromEntries(form));
     if (!(await isCatalogPair(fields.category, fields.item))) throw new Error("Escolha um item da categoria selecionada.");
     const price = parseBrlToCents(form.get("price"));
-    await updateProduct(actor, id, { ...fields, price, featured: form.get("featured") === "on" });
+    await updateProduct(actor, id, { ...fields, price, featured: form.get("featured") === "on", free_shipping: form.get("free_shipping") === "on" });
   } catch (error) {
     result(back, "erro", fail(error));
   }

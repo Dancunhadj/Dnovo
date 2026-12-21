@@ -136,7 +136,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               <Heart size={19} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
             </button>
           </form>
-          {item.status === "available" && <ShippingCalculator />}
+          {item.status === "available" && (item.free_shipping ? <p className="shipping-free"><Truck size={16} aria-hidden="true" /> Frete grátis nesta peça (promoção)</p> : <ShippingCalculator />)}
           <div className="trust-box">
             <span>
               <ScanLine size={16} aria-hidden="true" /> Peça única inspecionada fisicamente pela curadoria D Novo

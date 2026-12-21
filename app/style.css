@@ -2823,3 +2823,7 @@ label.check input { width: auto; margin-top: 3px; }
 .shipping-choice { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
 .shipping-choice legend { font-weight: 600; padding: 0 0 8px; }
 .shipping-total { margin: 0; text-align: right; }
+.shipping-free { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--paper); border: 1px solid var(--line); font-weight: 600; font-size: 0.9375rem; }
+.shipping-free svg { color: var(--olive); }
+.shipping-choice .shipping-free { margin: 0; }
+.free-shipping-tag { display: inline-block; margin-top: 4px; color: var(--olive); font-weight: 600; }

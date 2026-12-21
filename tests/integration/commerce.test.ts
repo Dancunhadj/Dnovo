@@ -434,4 +434,16 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   const payout = await one<{ amount: number }>("SELECT amount FROM payouts WHERE order_id=$1", [coinOrderId]);
   expect(payout.amount).toBe(12000);
  });
+ it("cobra o frete cotado e zera o frete quando todas as peças têm promoção de frete grátis", async () => {
+  const shipBuyer = await actor("frete@example.test", "cliente");
+  const [paidProd, freeProd] = (await rows<{ id: string }>("SELECT id FROM products WHERE status='available' AND owner_id IS DISTINCT FROM $1 ORDER BY id LIMIT 2", [shipBuyer.id]));
+  if (!paidProd || !freeProd) throw new Error("SEM PECAS");
+  await rows("UPDATE products SET free_shipping=true WHERE id=$1", [freeProd.id]);
+  await rows("INSERT INTO cart VALUES($1,$2)", [shipBuyer.id, freeProd.id]);
+  const freeOrder = await one<{ shipping: number }>("SELECT shipping FROM orders WHERE id=$1", [await reserve(shipBuyer, address, false)]);
+  expect(freeOrder.shipping).toBe(0);
+  await rows("INSERT INTO cart VALUES($1,$2)", [shipBuyer.id, paidProd.id]);
+  const paidOrder = await one<{ shipping: number }>("SELECT shipping FROM orders WHERE id=$1", [await reserve(shipBuyer, address, false, "1")]);
+  expect(paidOrder.shipping).toBe(FRETE);
+ });
 });
