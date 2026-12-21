@@ -1,0 +1,22 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Clock } from "lucide-react";
+
+/** Cronômetro discreto da reserva de carrinho (10 min). Conta a partir dos segundos calculados no servidor. */
+export function CartTimer({ seconds }: { seconds: number }) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    const end = Date.now() + seconds * 1000;
+    const tick = () => setLeft(Math.max(0, Math.round((end - Date.now()) / 1000)));
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [seconds]);
+  const mm = String(Math.floor(left / 60)).padStart(2, "0");
+  const ss = String(left % 60).padStart(2, "0");
+  return (
+    <p className="cart-timer" role="timer" aria-live="off">
+      <Clock size={14} aria-hidden="true" />
+      {left > 0 ? <>Peças reservadas por <strong>{mm}:{ss}</strong></> : "Reserva encerrada: finalize logo, outra cliente pode levar"}
+    </p>
+  );
+}

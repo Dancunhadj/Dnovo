@@ -2799,3 +2799,7 @@ label.check input { width: auto; margin-top: 3px; }
 .catalog-admin-category .button { padding: 8px 14px; min-height: 0; }
 .catalog-admin-items input { padding-top: 8px; padding-bottom: 8px; }
 .cell-owner { min-width: 160px; }
+
+/* Cronômetro discreto da reserva do carrinho */
+.cart-timer{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:0 0 8px;font-size:.8rem;color:var(--taupe)}
+.cart-timer strong{font-variant-numeric:tabular-nums;font-weight:600}
