@@ -123,8 +123,12 @@ export async function submitPiece(form:FormData) {
     const actor=await user();
     const fields=z.object({name:text(2),category:text(1,60),item:text(1,100),gender:z.enum(genders),age_group:z.enum(ageGroups),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
     if(!(await isCatalogPair(fields.category,fields.item))) throw new Error("Escolha um item da categoria selecionada.");
-    const images=form.getAll("photos").filter((p):p is File=>p instanceof File&&p.size>0);
-    const buffers=await processUploadedPhotos(images,{min:1,max:6});
+    const photo=(key:string)=>form.getAll(key).filter((p):p is File=>p instanceof File&&p.size>0);
+    const main=["photo_front","photo_back","photo_tag"].map(photo);
+    if(main.some(files=>files.length!==1)) throw new Error("Envie as fotos de frente, costas e etiqueta.");
+    const extras=photo("photos_extra");
+    if(extras.length>3) throw new Error("Envie no máximo 3 fotos extras (6 no total).");
+    const buffers=await processUploadedPhotos([...main.flat(),...extras],{min:3,max:6});
     id=await (await database()).transaction(async tx=>{
       const item=await one<{id:string}>(`INSERT INTO submissions(owner_id,name,category,brand,size,color,material,condition,description,details,item,gender,age_group)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[actor.id,fields.name,fields.category,fields.brand,fields.size,fields.color,fields.material,fields.condition,fields.description,JSON.stringify(Object.fromEntries(["usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)]))),fields.item,fields.gender,fields.age_group],tx);

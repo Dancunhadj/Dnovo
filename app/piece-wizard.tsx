@@ -53,7 +53,7 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => v
     { id: "documents", title: "Tem etiquetas, embalagem ou nota?", optional: true, hint: "Conte o que acompanha a peça: dust bag, caixa, certificado, nota fiscal.", render: () => <input name="documents" aria-label="Etiquetas, embalagem e documentos" autoComplete="off" /> },
     { id: "description", title: "Descreva a peça", hint: "Modelagem, caimento, detalhes que valorizam. Quanto mais completo, melhor a proposta.", render: () => <textarea name="description" aria-label="Descrição" required minLength={4} /> },
     { id: "defects", title: "Algum defeito ou sinal de uso?", optional: true, hint: "Ser transparente agiliza a avaliação.", render: () => <textarea name="defects" aria-label="Defeitos ou sinais de uso" /> },
-    { id: "photos", title: "Agora, as fotos", hint: "Frente, verso, etiqueta e eventuais defeitos. Luz natural ajuda muito.", render: () => <Upload /> },
+    { id: "photos", title: "Agora, as fotos", hint: "Frente, costas e etiqueta são obrigatórias. Use o último quadrado para defeitos ou detalhes. Luz natural ajuda muito.", render: () => <Upload /> },
     { id: "review", title: "Confira antes de enviar", render: () => (
       <dl className="wizard-review">
         {summary.map(([label, value, step]) => (
