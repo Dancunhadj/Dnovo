@@ -26,6 +26,12 @@ function settings() {
 }
 
 export const isShippingConfigured = () => settings() !== null;
+/** Diagnóstico para /api/health (sem expor valores). */
+export function shippingStatus() {
+  if (!process.env.SUPERFRETE_TOKEN?.trim()) return "falta_SUPERFRETE_TOKEN";
+  if (onlyDigits(process.env.SUPERFRETE_CEP_ORIGEM).length !== 8) return "SUPERFRETE_CEP_ORIGEM_ausente_ou_invalido";
+  return process.env.SUPERFRETE_SANDBOX === "1" ? "configurado_sandbox" : "configurado";
+}
 
 type ApiQuote = {
   id: number | string; name: string; price?: number | string; delivery_time?: number;
