@@ -4,7 +4,7 @@ import { Coins, Heart, ScanLine, ShieldCheck, ShoppingCart, Sparkles, Truck } fr
 import { one, rows } from "../../../lib/db";
 import { currentUser, permitted } from "../../../lib/auth";
 import { formatBpsPercent } from "../../../lib/money";
-import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, canViewSoldProduct, cartHold, releaseExpiredReservations, type Product } from "../../../lib/shop";
+import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, canViewSoldProduct, cartHold, releaseExpiredReservations, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
 import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
 import { productAction } from "../../actions";
@@ -18,7 +18,7 @@ type Params = { params: Promise<{ slug: string }>; searchParams: Promise<Record<
 
 export async function generateMetadata({ params }: Pick<Params, "params">) {
   const { slug } = await params;
-  const item = await one<Product>("SELECT name,description,demo,status FROM products WHERE slug=$1 AND status<>'withdrawn'", [slug]);
+  const item = await one<Product>(`SELECT name,description,demo,status FROM products p WHERE slug=$1 AND status<>'withdrawn' AND ${hideDemoSql()}`, [slug]);
   if (!item || item.status === "sold") return { title: "Peça indisponível", robots: { index: false, follow: false } };
   return { title: item.name, description: item.description, ...(item.demo ? { robots: { index: false, follow: false } } : {}) };
 }
@@ -27,7 +27,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
   const { slug } = await params;
   await releaseExpiredReservations();
   const [item, viewer, query, config] = await Promise.all([
-    one<Product>(`${PRODUCT_SELECT} WHERE p.slug=$1 AND p.status<>'withdrawn'`, [slug]),
+    one<Product>(`${PRODUCT_SELECT} WHERE p.slug=$1 AND p.status<>'withdrawn' AND ${hideDemoSql()}`, [slug]),
     currentUser(),
     searchParams,
     commercial(),
@@ -39,7 +39,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
   const [saved, related, photos, hold] = await Promise.all([
     viewer ? one("SELECT 1 FROM favorites WHERE product_id=$1 AND user_id=$2", [item.id, viewer.id]) : null,
     rows<Product>(
-      `${PRODUCT_SELECT} WHERE p.id<>$2 AND p.status='available' AND ${NOT_IN_CART_HOLD_SQL} ORDER BY CASE WHEN p.category=$1 THEN 0 ELSE 1 END, p.published_at DESC, p.id LIMIT $3`,
+      `${PRODUCT_SELECT} WHERE p.id<>$2 AND p.status='available' AND ${hideDemoSql()} AND ${NOT_IN_CART_HOLD_SQL} ORDER BY CASE WHEN p.category=$1 THEN 0 ELSE 1 END, p.published_at DESC, p.id LIMIT $3`,
       [item.category, item.id, limit + 1],
     ),
     item.demo ? [] : rows<{ id: string }>("SELECT id FROM photos WHERE submission_id=(SELECT submission_id FROM products WHERE id=$1) AND stage='submission' ORDER BY position", [item.id]),

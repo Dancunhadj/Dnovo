@@ -66,25 +66,29 @@ async function ensureCatalogColumns(db: Database) {
 async function removeDemoProducts(db: Database) {
   const fake = "(demo OR brand IN ('Acervo 01','Acervo 02','Acervo 03'))";
   const linked = "(EXISTS(SELECT 1 FROM order_items o WHERE o.product_id=products.id) OR EXISTS(SELECT 1 FROM clearances c WHERE c.product_id=products.id) OR EXISTS(SELECT 1 FROM reservations r WHERE r.product_id=products.id))";
-  try {
-    await db.transaction(async (tx) => {
-      const ids = (await tx.query<{ id: string; locked: boolean }>(`SELECT id, ${linked} locked FROM products WHERE ${fake}`)).rows;
-      if (!ids.length) return;
-      for (const { id, locked } of ids) {
-        await tx.query("DELETE FROM cart WHERE product_id=$1", [id]);
-        await tx.query("DELETE FROM favorites WHERE product_id=$1", [id]);
-        if (locked) {
-          await tx.query("UPDATE products SET status=CASE WHEN status='sold' THEN status ELSE 'withdrawn' END, featured=false WHERE id=$1", [id]);
-        } else {
-          await tx.query("DELETE FROM price_history WHERE product_id=$1", [id]);
-          await tx.query("DELETE FROM products WHERE id=$1", [id]);
-        }
-      }
-      console.info("[dnovo:db] Peças de demonstração removidas:", ids.length);
-    });
-  } catch (error) {
-    console.error("[dnovo:db] Não foi possível remover as peças de demonstração.", error);
+  const step = async (label: string, sql: string, params: unknown[] = []) => {
+    try { await db.query(sql, params); return true; }
+    catch (error) { console.error(`[dnovo:db] Peças de demonstração: falhou ${label}.`, error); return false; }
+  };
+  // 1) Tira tudo da loja de uma vez (não depende de nenhuma outra tabela).
+  await step("retirar da loja", `UPDATE products SET status=CASE WHEN status='sold' THEN status ELSE 'withdrawn' END, featured=false WHERE ${fake}`);
+  await step("limpar carrinhos", `DELETE FROM cart WHERE product_id IN (SELECT id FROM products WHERE ${fake})`);
+  await step("limpar favoritos", `DELETE FROM favorites WHERE product_id IN (SELECT id FROM products WHERE ${fake})`);
+  // 2) Apaga, uma a uma, as que não têm pedido/liquidação. Falha em uma não desfaz as outras.
+  let ids: { id: string }[] = [];
+  try { ids = (await db.query<{ id: string }>(`SELECT id FROM products WHERE ${fake} AND NOT ${linked}`)).rows; }
+  catch { ids = (await db.query<{ id: string }>(`SELECT id FROM products WHERE ${fake}`).catch(() => ({ rows: [] }))).rows; }
+  let removed = 0;
+  for (const { id } of ids) {
+    try {
+      await db.transaction(async (tx) => {
+        await tx.query("DELETE FROM price_history WHERE product_id=$1", [id]);
+        await tx.query("DELETE FROM products WHERE id=$1", [id]);
+      });
+      removed++;
+    } catch { /* fica como withdrawn */ }
   }
+  if (removed) console.info("[dnovo:db] Peças de demonstração apagadas:", removed);
 }
 export async function rows<T>(sql: string, params: unknown[] = [], executor?: Queryable) {
   return (await (executor ?? await database()).query<T>(sql, params)).rows;

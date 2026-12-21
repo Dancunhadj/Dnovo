@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Coins, RefreshCw, ScanLine, ShieldCheck, Sparkles, Tag } from "lucide-react";
 import { rows } from "../lib/db";
-import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, releaseExpiredReservations, type Product } from "../lib/shop";
+import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, releaseExpiredReservations, type Product } from "../lib/shop";
 import { commercial } from "../lib/workflow";
 import { brandLogoVersions } from "../lib/brands";
 import { BrandLogo } from "./brand-logo";
@@ -30,8 +30,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const limit = batches * 12;
   await releaseExpiredReservations();
   const [products, brands, config, logos] = await Promise.all([
-    rows<Product>(`${PRODUCT_SELECT} WHERE p.status='available' AND ${NOT_IN_CART_HOLD_SQL} ORDER BY p.featured DESC,p.published_at DESC,p.id LIMIT $1`, [limit + 1]),
-    rows<{ brand: string }>("SELECT DISTINCT brand FROM products WHERE status='available' ORDER BY brand LIMIT 10"),
+    rows<Product>(`${PRODUCT_SELECT} WHERE p.status='available' AND ${hideDemoSql()} AND ${NOT_IN_CART_HOLD_SQL} ORDER BY p.featured DESC,p.published_at DESC,p.id LIMIT $1`, [limit + 1]),
+    rows<{ brand: string }>(`SELECT DISTINCT brand FROM products WHERE status='available' AND ${hideDemoSql("")} ORDER BY brand LIMIT 10`),
     commercial(),
     brandLogoVersions(),
   ]);
