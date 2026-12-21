@@ -2,8 +2,11 @@ import { assertPermission, type User } from "./auth";
 import { database, one, rows, type Queryable } from "./db";
 import { audit } from "./workflow";
 
+export type CouponScope = "pieces" | "shipping" | "all";
+export const couponScopes = ["pieces", "shipping", "all"] as const;
+export const scopeLabel: Record<CouponScope, string> = { pieces: "nas peças", shipping: "no frete", all: "nas peças e no frete" };
 export type Coupon = {
-  id: string; code: string; kind: "percent" | "fixed"; value: number; min_amount: number;
+  id: string; code: string; kind: "percent" | "fixed"; scope: CouponScope; value: number; min_amount: number;
   max_uses: number | null; expires_at: string | null; active: boolean; created_at: string; uses?: number; expired?: boolean;
 };
 
@@ -19,10 +22,21 @@ export function couponDiscount(coupon: Pick<Coupon, "kind" | "value">, subtotal:
   const raw = coupon.kind === "percent" ? Math.floor(subtotal * coupon.value / 10000) : coupon.value;
   return Math.max(0, Math.min(subtotal, raw));
 }
-export function describeCoupon(coupon: Pick<Coupon, "kind" | "value">) {
+/** Divide o desconto entre peças e frete conforme o alcance do cupom. Valor fixo em "all" abate primeiro das peças. */
+export function couponSplit(coupon: Pick<Coupon, "kind" | "value"> & { scope?: CouponScope | null }, subtotal: number, shipping: number) {
+  const scope = coupon.scope ?? "pieces";
+  if (scope === "pieces") return { pieces: couponDiscount(coupon, subtotal), shipping: 0 };
+  if (scope === "shipping") return { pieces: 0, shipping: couponDiscount(coupon, shipping) };
+  if (coupon.kind === "percent") return { pieces: couponDiscount(coupon, subtotal), shipping: couponDiscount(coupon, shipping) };
+  const pieces = couponDiscount(coupon, subtotal);
+  return { pieces, shipping: couponDiscount({ kind: "fixed", value: coupon.value - pieces }, shipping) };
+}
+export function describeCoupon(coupon: Pick<Coupon, "kind" | "value"> & { scope?: CouponScope | null }) {
+  const scope = scopeLabel[coupon.scope ?? "pieces"];
+  if (coupon.kind === "percent" && coupon.value >= 10000 && coupon.scope === "shipping") return "Frete grátis";
   return coupon.kind === "percent"
-    ? `${(coupon.value / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% de desconto`
-    : `${(coupon.value / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} de desconto`;
+    ? `${(coupon.value / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% de desconto ${scope}`
+    : `${(coupon.value / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} de desconto ${scope}`;
 }
 
 const USES_SQL = "(SELECT count(*) FROM orders o WHERE o.coupon_id=c.id AND o.status<>'cancelled')";
@@ -31,14 +45,14 @@ export async function listCoupons() {
   return (await rows<Coupon>(`SELECT c.*,${USES_SQL}::int uses,(c.expires_at IS NOT NULL AND c.expires_at<now()) expired FROM coupons c ORDER BY c.created_at DESC`)).map(c => ({ ...c, uses: Number(c.uses ?? 0) }));
 }
 
-export async function createCoupon(actor: User, input: { code: string; kind: "percent" | "fixed"; value: number; minAmount: number; maxUses: number | null; expiresAt: string | null }) {
+export async function createCoupon(actor: User, input: { code: string; kind: "percent" | "fixed"; scope?: CouponScope; value: number; minAmount: number; maxUses: number | null; expiresAt: string | null }) {
   assertPermission(actor, "catalog");
   const code = normalizeCouponCode(input.code);
   if (!isValidCouponCode(code)) throw new Error("Código do cupom: 3 a 30 caracteres, só letras, números, - ou _.");
   if (await one("SELECT 1 FROM coupons WHERE code=$1", [code])) throw new Error("Já existe um cupom com esse código.");
   const created = await one<{ id: string }>(
-    "INSERT INTO coupons(code,kind,value,min_amount,max_uses,expires_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",
-    [code, input.kind, input.value, input.minAmount, input.maxUses, input.expiresAt, actor.id],
+    "INSERT INTO coupons(code,kind,value,min_amount,max_uses,expires_at,created_by,scope) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+    [code, input.kind, input.value, input.minAmount, input.maxUses, input.expiresAt, actor.id, input.scope ?? "pieces"],
   );
   await audit(await database(), actor.id, "coupon", created.id, "created", { code });
   return created.id;
@@ -56,7 +70,7 @@ export async function deleteCoupon(actor: User, id: string) {
 }
 
 /** Valida o cupom dentro da transação do checkout (trava a linha para respeitar o limite de usos). */
-export async function redeemableCoupon(code: string, userId: string, subtotal: number, tx: Queryable) {
+export async function redeemableCoupon(code: string, userId: string, subtotal: number, shipping: number, tx: Queryable) {
   const normalized = normalizeCouponCode(code);
   if (!normalized) return null;
   const coupon = await one<Coupon & { expired: boolean }>(
@@ -75,5 +89,7 @@ export async function redeemableCoupon(code: string, userId: string, subtotal: n
   if (await one("SELECT 1 FROM orders WHERE coupon_id=$1 AND user_id=$2 AND status<>'cancelled' LIMIT 1", [coupon.id, userId], tx)) {
     throw new Error("Você já usou este cupom.");
   }
-  return { coupon, discount: couponDiscount(coupon, subtotal) };
+  const split = couponSplit(coupon, subtotal, shipping);
+  if (coupon.scope === "shipping" && shipping === 0) throw new Error("Este cupom é de frete e seu pedido já está com frete grátis.");
+  return { coupon, discount: split.pieces, shippingDiscount: split.shipping };
 }

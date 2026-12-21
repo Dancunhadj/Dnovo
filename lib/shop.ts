@@ -103,6 +103,7 @@ export type Order = {
   external_amount: number;
   cashback_amount?: number;
   discount?: number;
+  shipping_discount?: number;
   coupon_code?: string | null;
   expires_at: string;
   created_at: string;
@@ -193,14 +194,15 @@ export async function reserve(user:User,address:Record<string,unknown>,useCredit
     const subtotal=isFullCoinExchange?coinSubtotal:rawSubtotal;
     const shipping=option?option.priceCents:0;
     // Cupom de desconto: abate do subtotal das peças antes dos créditos. A loja absorve o desconto (repasses usam o preço da peça).
-    const redeemed=couponCode?await redeemableCoupon(couponCode,user.id,subtotal,tx):null;
+    const redeemed=couponCode?await redeemableCoupon(couponCode,user.id,subtotal,shipping,tx):null;
     const discount=redeemed?.discount??0;
+    const shippingDiscount=redeemed?.shippingDiscount??0;
     const payable=subtotal-discount;
     const credits=!useCredit?null:redeemed?splitCredits(payable,isFullCoinExchange?{principal:wallet.principal??0,promo:wallet.promo??0}:wallet,config.promoLimitBps):isFullCoinExchange?coinOnlyCredits:splitCredits(subtotal,wallet,config.promoLimitBps);
-    const externalAmount=payable+shipping-(credits?credits.promo+credits.principal+credits.financial:0);
+    const externalAmount=payable+shipping-shippingDiscount-(credits?credits.promo+credits.principal+credits.financial:0);
     const cashbackAmount=calculateOrderCashback(products,subtotal);
-    const order=await one<{id:string}>(`INSERT INTO orders(user_id,status,subtotal,shipping,external_amount,cashback_amount,address,expires_at,coupon_id,coupon_code,discount) VALUES($1,'pending',$2,$3,$4,$5,$6,now()+make_interval(mins=>$7),$8,$9,$10) RETURNING id`,
-      [user.id,subtotal,shipping,externalAmount,cashbackAmount,JSON.stringify(delivery),config.reserveMinutes,redeemed?.coupon.id??null,redeemed?.coupon.code??null,discount],tx);
+    const order=await one<{id:string}>(`INSERT INTO orders(user_id,status,subtotal,shipping,external_amount,cashback_amount,address,expires_at,coupon_id,coupon_code,discount,shipping_discount) VALUES($1,'pending',$2,$3,$4,$5,$6,now()+make_interval(mins=>$7),$8,$9,$10,$11) RETURNING id`,
+      [user.id,subtotal,shipping,externalAmount,cashbackAmount,JSON.stringify(delivery),config.reserveMinutes,redeemed?.coupon.id??null,redeemed?.coupon.code??null,discount,shippingDiscount],tx);
     for(const product of products) {
       await rows("INSERT INTO order_items VALUES($1,$2,$3,$4,$5,$6,$7)",[order.id,product.product_id,product.price,product.mode,product.commission_bps,product.owner_id,product.agreement_id],tx);
       await rows("INSERT INTO reservations(order_id,product_id) VALUES($1,$2)",[order.id,product.product_id],tx);
