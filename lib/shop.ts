@@ -20,6 +20,13 @@ export const SHOPPABLE_SQL = "('available','reserved')";
 export const CART_HOLD_MINUTES = 10;
 const HOLD_SQL = `h.added_at>now()-make_interval(mins=>${CART_HOLD_MINUTES})`;
 /** Filtro das vitrines (alias `p`): esconde peças que estão no carrinho de alguém há menos de 10 minutos. */
+/** Peças de demonstração (demo ou marcas "Acervo 01/02/03") nunca aparecem na loja fora do modo demo. */
+export const DEMO_BRANDS = ["Acervo 01", "Acervo 02", "Acervo 03"];
+export function hideDemoSql(alias = "p") {
+  if (process.env.DNOVO_DEMO === "1") return "TRUE";
+  const c = alias ? alias + "." : "";
+  return `NOT ${c}demo AND ${c}brand NOT IN (${DEMO_BRANDS.map((b) => `'${b}'`).join(",")})`;
+}
 export const NOT_IN_CART_HOLD_SQL = `NOT EXISTS(SELECT 1 FROM cart h WHERE h.product_id=p.id AND ${HOLD_SQL})`;
 /** Reserva de carrinho ativa da peça: quem segura e quantos minutos faltam. */
 export async function cartHold(productId:string,tx?:Queryable) {

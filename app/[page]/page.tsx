@@ -16,7 +16,7 @@ import {
   genders,
 } from "../../domain/rules";
 import { formatBpsPercent } from "../../lib/money";
-import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, SHOPPABLE_SQL, releaseExpiredReservations, type Order, type Product } from "../../lib/shop";
+import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, hideDemoSql, PRODUCT_SELECT, SHOPPABLE_SQL, releaseExpiredReservations, type Order, type Product } from "../../lib/shop";
 import { brandLogoVersions } from "../../lib/brands";
 import { getCatalog } from "../../lib/catalog";
 import { BrandLogo } from "../brand-logo";
@@ -56,7 +56,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
   if(catalog[page]) return <Catalog page={page} query={query}/>;
   if(info[page]) return <div className="wrap page"><PageTitle kicker="D NOVO" title={info[page][0]}/><div className="panel prose">{info[page][1].map(p=><p key={p}>{p}</p>)}<div className="inline"><Link className="button primary" href="/comprar">Explorar a loja</Link><TextLink href="/venda">Venda suas peças</TextLink></div></div></div>;
   if(page==="marcas") {
-    const [brands,logos]=await Promise.all([rows<{brand:string;total:number}>("SELECT brand,count(*)::int total FROM products WHERE status='available' GROUP BY brand ORDER BY brand"),brandLogoVersions()]);
+    const [brands,logos]=await Promise.all([rows<{brand:string;total:number}>(`SELECT brand,count(*)::int total FROM products WHERE status='available' AND ${hideDemoSql("")} GROUP BY brand ORDER BY brand`),brandLogoVersions()]);
     return <div className="wrap page"><PageTitle title="Marcas"/><div className="brand-grid">{brands.map(b=><Link className="brand-card" key={b.brand} href={"/comprar?marca="+encodeURIComponent(b.brand)}><BrandLogo brand={b.brand} version={logos.get(b.brand)} height={76}/><strong>{b.brand}</strong><span className="muted">{b.total} {b.total===1?"peça":"peças"}</span></Link>)}</div></div>;
   }
   if(page==="venda") return <div className="wrap page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Seu acervo pode ganhar uma nova história."><p>Cadastre suas peças para receber uma proposta de compra direta ou consignação. A proposta vem antes do envio.</p></PageTitle><div className="metrics">{[["01","Cadastre","Envie fotos, medidas e informações sobre a conservação."],["02","Escolha","Veja os valores e escolha entre as modalidades disponíveis."],["03","Envie","Após o aceite, envie a peça para inspeção física. O frete de entrada é do proprietário."]].map(([step,title,description])=><div className="panel" key={title}><span className="eyebrow">{step}</span><h3>{title}</h3><p>{description}</p></div>)}</div><Link className="button primary" href="/cadastrar-peca">Cadastrar uma peça</Link></div>;
@@ -171,7 +171,7 @@ async function Catalog({page,query}:{page:string;query:Record<string,string|unde
   const limit=batches*12;
   await releaseExpiredReservations();
   const [products,config]=await Promise.all([
-    rows<Product>(`${PRODUCT_SELECT} WHERE p.status='available' AND ${NOT_IN_CART_HOLD_SQL} AND ($1='' OR p.category=$1) AND ($2='' OR p.name ILIKE '%'||$2||'%' OR p.brand ILIKE '%'||$2||'%' OR p.description ILIKE '%'||$2||'%')
+    rows<Product>(`${PRODUCT_SELECT} WHERE p.status='available' AND ${hideDemoSql()} AND ${NOT_IN_CART_HOLD_SQL} AND ($1='' OR p.category=$1) AND ($2='' OR p.name ILIKE '%'||$2||'%' OR p.brand ILIKE '%'||$2||'%' OR p.description ILIKE '%'||$2||'%')
       AND ($3='' OR p.brand=$3) AND ($4='' OR p.condition=$4) AND ($5='' OR p.size ILIKE $5) AND ($6='' OR p.color ILIKE $6) AND ($7='' OR p.material ILIKE $7)
       AND (NOT $8::boolean OR p.price<p.initial_price) AND (NOT $9::boolean OR p.featured)
       AND ($10::integer=0 OR p.price >= $10) AND ($11::integer=0 OR p.price <= $11)
