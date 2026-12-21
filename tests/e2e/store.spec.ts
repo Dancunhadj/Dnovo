@@ -48,7 +48,7 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await expect(seller).toHaveURL(/\/conta$/);
  await seller.goto("/cadastrar-peca");
  const next=()=>seller.getByRole("button",{name:/^Próximo/}).click();
- const choose=async(option:string)=>{ const step=await seller.locator(".wizard-count").textContent(); await seller.locator("label.wizard-choice:visible",{hasText:new RegExp("^"+option+"$")}).click(); await expect(seller.locator(".wizard-count")).not.toHaveText(step!); };
+ const choose=async(option:string)=>{ const step=await seller.locator(".wizard-count").textContent(); await seller.locator("label.wizard-choice:visible",{hasText:new RegExp("^"+option+"$")}).click(); await expect(seller.locator(".wizard-count")).toHaveText(step!); await next(); await expect(seller.locator(".wizard-count")).not.toHaveText(step!); };
  await seller.getByLabel("Nome da peça",{exact:true}).fill(name); await next();
  await choose("Feminino"); await choose("Adulto"); await choose("Roupas"); await choose("Blazers e alfaiataria");
  for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"]]) { await seller.getByLabel(label,{exact:true}).fill(value); await next(); }
