@@ -24,7 +24,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   const demo = process.env.DNOVO_DEMO === "1";
   const [items, counts] = await Promise.all([
     rows<TableProduct>(
-      `SELECT p.id,p.slug,p.sku,p.name,p.brand,p.category,p.item,p.gender,p.age_group,p.size,p.color,p.material,p.condition,p.description,p.price,p.floor,p.mode,p.status,p.featured,p.image,u.name owner_name,u.email owner_email
+      `SELECT p.id,p.slug,p.sku,p.name,p.brand,p.category,p.item,p.gender,p.age_group,p.size,p.color,p.material,p.condition,p.description,p.price,p.floor,p.mode,p.status,p.featured,p.free_shipping,p.image,u.name owner_name,u.email owner_email
        FROM products p LEFT JOIN users u ON u.id=p.owner_id
        WHERE ($5 OR NOT p.demo) AND ($1='' OR p.name ILIKE $4 OR p.brand ILIKE $4 OR p.sku ILIKE $4 OR p.item ILIKE $4 OR u.name ILIKE $4)
          AND ($2='' OR p.category=$2) AND ($3='all' OR p.status=$3)
@@ -65,7 +65,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
               <tr>
                 <th aria-label="Foto" />
                 <th>Código</th><th>Nome</th><th>Marca</th><th>Categoria</th><th>Item</th><th>Gênero</th><th>Faixa</th>
-                <th>Tam.</th><th>Estado</th><th>Preço (R$)</th><th>Destaque</th><th>Situação</th><th>Responsável</th><th aria-label="Ações" />
+                <th>Tam.</th><th>Estado</th><th>Preço (R$)</th><th>Destaque</th><th>Frete grátis</th><th>Situação</th><th>Responsável</th><th aria-label="Ações" />
               </tr>
             </thead>
             <tbody>
