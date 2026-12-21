@@ -100,12 +100,13 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await buyer.getByRole("button",{name:"Adicionar ao carrinho"}).click();
  await buyer.getByRole("link",{name:"Continuar para checkout"}).click();
  for(const [label,value] of [["Destinatário","Comprador Sandbox"],["CEP","01310-100"],["Endereço completo","Av. Paulista, 100"],["Cidade","São Paulo"],["UF","SP"]]) await buyer.getByLabel(label,{exact:true}).fill(value);
+ await expect(buyer.getByRole("radio",{name:/PAC/})).toBeChecked();
  await buyer.getByRole("checkbox",{name:/Aceito/}).check();
  await buyer.getByRole("button",{name:"Reservar e revisar pagamento"}).click();
  await expect(buyer).toHaveURL(/\/pedidos\/[a-f0-9-]+$/);
  const order=buyer.url();
  const orderId=order.split("/").pop();
- const body=JSON.stringify({id:"e2e-"+orderId,orderId,amount:40000});
+ const body=JSON.stringify({id:"e2e-"+orderId,orderId,amount:40000+2500}); // peça + frete PAC simulado
  const timestamp=String(Math.floor(Date.now()/1000));
  const signature=createHmac("sha256","sandbox-test-secret").update(timestamp+"."+body).digest("hex");
  const headers={"x-dnovo-timestamp":timestamp,"x-dnovo-signature":signature,"Content-Type":"application/json"};
