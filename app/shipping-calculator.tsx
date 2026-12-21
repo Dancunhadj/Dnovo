@@ -60,16 +60,17 @@ export function CheckoutShipping({ pieces, initialCep, subtotalCents }: { pieces
   const [cep, setCep] = useState(maskCep(initialCep));
   const [selected, setSelected] = useState("");
   const { options, error, loading, run } = useQuote(pieces);
-  useEffect(() => { if (cep.replace(/\D/g, "").length === 8) run(cep); }, [cep, run]);
+  useEffect(() => { if (pieces > 0 && cep.replace(/\D/g, "").length === 8) run(cep); }, [cep, run, pieces]);
   const chosen = options?.find((o) => o.id === selected) ?? options?.[0];
   return (
     <>
       <label>CEP<input name="postal" autoComplete="postal-code" required pattern="[0-9]{5}-?[0-9]{3}" inputMode="numeric" value={cep} onChange={(e) => setCep(maskCep(e.target.value))} /></label>
       <fieldset className="span-2 shipping-choice">
         <legend>Forma de envio</legend>
+        {pieces === 0 && <p className="shipping-free">Frete grátis (promoção) para as peças do carrinho.</p>}
         {loading && <p className="muted">Calculando frete…</p>}
         {!loading && error && <p className="shipping-calc-error" role="alert">{error}</p>}
-        {!loading && !error && !options && <p className="muted">Informe o CEP para ver as opções de envio.</p>}
+        {pieces > 0 && !loading && !error && !options && <p className="muted">Informe o CEP para ver as opções de envio.</p>}
         {!loading && options && options.length > 0 && <ul className="shipping-options">{options.map((o) => (
           <li key={o.id}><label><input type="radio" name="shipping_service" value={o.id} checked={chosen?.id === o.id} onChange={() => setSelected(o.id)} required /><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></label></li>
         ))}</ul>}

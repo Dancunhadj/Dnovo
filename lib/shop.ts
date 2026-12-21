@@ -75,6 +75,7 @@ export type Product = {
   cashback_name?: string | null;
   cashback_min_amount?: number | null;
   cashback_bps?: number | null;
+  free_shipping?: boolean;
 };
 export const PRODUCT_SELECT = `SELECT p.*,
   cp.name AS cashback_name,
@@ -138,10 +139,13 @@ export async function expireSandboxOrders(tx:Queryable) {
 }
 /** Recalcula o frete no servidor (não confia no valor do navegador) para o serviço escolhido no checkout. */
 async function chosenShipping(user:User,postal:string,serviceId:string|undefined) {
-  const count=await one<{n:number}>(`SELECT count(*)::int n FROM cart c JOIN products p ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL}`,[user.id]);
+  const count=await one<{n:number;paid:number}>(`SELECT count(*)::int n,COALESCE(sum(CASE WHEN p.free_shipping THEN 0 ELSE 1 END),0)::int paid FROM cart c JOIN products p ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL}`,[user.id]);
   const pieces=Number(count?.n??0);
+  const paid=Number(count?.paid??0);
   if(!pieces) return null;
-  const options=await quoteShipping(postal,pieces);
+  // Peças com promoção de frete grátis não entram na cotação; se todas forem, o frete sai de graça.
+  if(!paid) return {option:null,pieces};
+  const options=await quoteShipping(postal,paid);
   const option=options.find(o=>o.id===serviceId);
   if(!option) throw new Error("Escolha uma forma de envio.");
   return {option,pieces};
@@ -150,7 +154,7 @@ export async function reserve(user:User,address:Record<string,unknown>,useCredit
   if(!isPaymentEnabled()) throw new Error("Checkout indisponível. O provedor de pagamentos ainda não foi ativado.");
   const quote=await chosenShipping(user,String(address.postal??""),shippingService);
   const option:ShippingOption|null=quote?.option??null;
-  const delivery=option?{...address,shipping:{service:option.id,name:option.name,company:option.company,price:option.priceCents,prazo:formatDays(option)}}:address;
+  const delivery=option?{...address,shipping:{service:option.id,name:option.name,company:option.company,price:option.priceCents,prazo:formatDays(option)}}:quote?{...address,shipping:{name:"Frete grátis (promoção)",price:0}}:address;
   return (await database()).transaction(async tx=>{
     await expireSandboxOrders(tx);
     await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE",[user.id],tx);
@@ -309,7 +313,7 @@ export async function reprice(actorId:string|null) {
 
 export type ProductEdit = {
   name: string; brand: string; category: string; item: string; gender: string; age_group: string; size: string; color: string; material: string;
-  condition: string; description: string; price: number; featured: boolean;
+  condition: string; description: string; price: number; featured: boolean; free_shipping?: boolean;
 };
 /** Edição completa de uma peça pelo Super Admin. Registra histórico de preço e auditoria. */
 export async function updateProduct(actor: User, id: string, edit: ProductEdit) {
@@ -327,11 +331,11 @@ export async function updateProduct(actor: User, id: string, edit: ProductEdit) 
     const floor = item.mode === "own" || overrideFloor ? Math.min(item.floor, edit.price) : item.floor;
     const initial = priceChanged ? initialPriceFor(edit.price, item.days, item.curve) : null;
     await rows(`UPDATE products SET name=$2,brand=$3,category=$4,size=$5,color=$6,material=$7,condition=$8,description=$9,featured=$10,
-      floor=$11, price=$12, initial_price=COALESCE($13,initial_price), item=$14, gender=$15, age_group=$16 WHERE id=$1`,
-      [id, edit.name, edit.brand, edit.category, edit.size, edit.color, edit.material, edit.condition, edit.description, edit.featured, floor, edit.price, initial, edit.item, edit.gender, edit.age_group], tx);
+      floor=$11, price=$12, initial_price=COALESCE($13,initial_price), item=$14, gender=$15, age_group=$16, free_shipping=COALESCE($17,free_shipping) WHERE id=$1`,
+      [id, edit.name, edit.brand, edit.category, edit.size, edit.color, edit.material, edit.condition, edit.description, edit.featured, floor, edit.price, initial, edit.item, edit.gender, edit.age_group, edit.free_shipping ?? null], tx);
     if (priceChanged) await rows("INSERT INTO price_history(product_id,prior,price,reason) VALUES($1,$2,$3,'manual')", [id, item.price, edit.price], tx);
-    const fields = ["name","brand","category","item","gender","age_group","size","color","material","condition","description","featured","price"] as const;
-    const changes = Object.fromEntries(fields.filter(f => item[f] !== edit[f]).map(f => [f, { before: item[f], after: edit[f] }]));
+    const fields = ["name","brand","category","item","gender","age_group","size","color","material","condition","description","featured","free_shipping","price"] as const;
+    const changes = Object.fromEntries(fields.filter(f => edit[f] !== undefined && item[f] !== edit[f]).map(f => [f, { before: item[f], after: edit[f] }]));
     await audit(tx, actor.id, "product", id, "edited", changes);
     return item.slug;
   });

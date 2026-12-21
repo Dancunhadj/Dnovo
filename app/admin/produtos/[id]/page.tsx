@@ -15,7 +15,7 @@ export const metadata = { title: "Editar peça", robots: { index: false, follow:
 
 type Item = {
   id: string; slug: string; sku: string; name: string; brand: string; category: string; item: string; gender: string; age_group: string; size: string; color: string; material: string;
-  condition: string; description: string; image: string | null; price: number; initial_price: number; floor: number; mode: string; status: string; featured: boolean;
+  condition: string; description: string; image: string | null; price: number; initial_price: number; floor: number; mode: string; status: string; featured: boolean; free_shipping: boolean;
 };
 const reasons: Record<string, string> = { manual: "Edição manual", depreciation: "Curva de desconto", clearance: "Liquidação" };
 
@@ -26,7 +26,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!z.uuid().safeParse(id).success) notFound();
   const [item, history] = await Promise.all([
-    one<Item>("SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,image,price,initial_price,floor,mode,status,featured FROM products WHERE id=$1", [id]),
+    one<Item>("SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,image,price,initial_price,floor,mode,status,featured,free_shipping FROM products WHERE id=$1", [id]),
     rows<{ prior: number; price: number; reason: string; created_at: string }>("SELECT prior,price,reason,created_at FROM price_history WHERE product_id=$1 ORDER BY created_at DESC LIMIT 10", [id]),
   ]);
   if (!item) notFound();
@@ -58,6 +58,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
             <input name="price" defaultValue={money(item.price)} inputMode="decimal" required readOnly={priceLocked} />
           </label>
           <label><input type="checkbox" name="featured" defaultChecked={item.featured} />Destacar na página inicial</label>
+          <label><input type="checkbox" name="free_shipping" defaultChecked={Boolean(item.free_shipping)} />Frete grátis (promoção)</label>
           <p className="span-2 muted">
             {priceLocked
               ? "O preço fica bloqueado enquanto a peça está reservada, vendida ou retirada."
