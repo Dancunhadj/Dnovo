@@ -47,8 +47,8 @@ export function parseQuotes(data: unknown): ShippingOption[] {
       const days = Number(q.delivery_time ?? q.delivery_range?.max ?? 0);
       return {
         id: String(q.id),
-        name: q.name,
-        company: q.company?.name ?? "",
+        name: SERVICE_NAMES[String(q.id)] ?? q.name,
+        company: COMPANY_NAMES[(q.company?.name ?? "").toLowerCase()] ?? q.company?.name ?? "",
         priceCents: Math.round(Number(q.price) * 100),
         days,
         minDays: Number(q.delivery_range?.min ?? days),
@@ -57,6 +57,10 @@ export function parseQuotes(data: unknown): ShippingOption[] {
     })
     .sort((a, b) => a.priceCents - b.priceCents || a.days - b.days);
 }
+
+/** Nomes amigáveis (a API devolve, por exemplo, "JADLOG.PACKAGE" e "jadlog"). */
+const SERVICE_NAMES: Record<string, string> = { "1": "PAC", "2": "SEDEX", "17": "Mini Envios", "3": "Jadlog", "31": "Loggi" };
+const COMPANY_NAMES: Record<string, string> = { correios: "Correios", jadlog: "Jadlog", loggi: "Loggi" };
 
 export class ShippingError extends Error {
   /** Diagnóstico da SuperFrete (status HTTP e motivo), sem dados sigilosos. */
