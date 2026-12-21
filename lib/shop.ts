@@ -48,6 +48,15 @@ export async function addToCart(user:User,productId:string) {
     await rows("INSERT INTO cart(user_id,product_id,added_at) VALUES($1,$2,now()) ON CONFLICT(user_id,product_id) DO UPDATE SET added_at=now()",[user.id,productId],tx);
   });
 }
+/**
+ * Ao abrir o carrinho, peças cuja reserva de 10 min venceu e que ninguém mais segurou ganham nova reserva
+ * (o mesmo que adicioná-las de novo), para a cliente sempre ver a contagem regressiva.
+ */
+export async function renewCartHolds(userId:string) {
+  await rows(`UPDATE cart c SET added_at=now() WHERE c.user_id=$1 AND c.added_at<=now()-make_interval(mins=>${CART_HOLD_MINUTES})
+    AND EXISTS(SELECT 1 FROM products p WHERE p.id=c.product_id AND p.status='available')
+    AND NOT EXISTS(SELECT 1 FROM cart h WHERE h.product_id=c.product_id AND h.user_id<>c.user_id AND ${HOLD_SQL})`,[userId]);
+}
 const releaseCache = globalThis as typeof globalThis & { dnovoReleasedAt?: number };
 /** Devolve à loja peças de checkouts não pagos cujo prazo venceu. Roda no máximo uma vez por minuto por servidor. */
 export async function releaseExpiredReservations() {
