@@ -610,8 +610,9 @@ export async function createCouponAction(form: FormData) {
   try {
     const actor = await user();
     const kind = z.enum(["percent", "fixed"]).parse(form.get("kind"));
+    const scope = z.enum(["pieces", "shipping", "all"]).parse(form.get("scope") ?? "pieces");
     const value = kind === "percent"
-      ? z.number().int().min(1).max(9000, "Desconto máximo de 90%.").parse(parsePercentToBps(form.get("value")))
+      ? z.number().int().min(1).max(scope === "shipping" ? 10000 : 9000, scope === "shipping" ? "Desconto máximo de 100%." : "Desconto máximo de 90%.").parse(parsePercentToBps(form.get("value")))
       : z.number().int().min(100, "Desconto mínimo de R$ 1,00.").max(100000000).parse(parseBrlToCents(form.get("value")));
     const minAmount = z.number().int().min(0).max(100000000).parse(parseBrlToCents(form.get("minAmount")));
     const usesRaw = String(form.get("maxUses") ?? "").trim();
@@ -619,7 +620,7 @@ export async function createCouponAction(form: FormData) {
     const dateRaw = String(form.get("expiresAt") ?? "").trim();
     const expiresAt = dateRaw ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(dateRaw) + "T23:59:59-03:00" : null;
     const { createCoupon } = await import("../lib/coupons");
-    await createCoupon(actor, { code: String(form.get("code") ?? ""), kind, value, minAmount, maxUses, expiresAt });
+    await createCoupon(actor, { code: String(form.get("code") ?? ""), kind, scope, value, minAmount, maxUses, expiresAt });
   } catch (error) {
     result("/admin/cupons", "erro", fail(error));
   }

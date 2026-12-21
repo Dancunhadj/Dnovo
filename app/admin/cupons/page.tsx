@@ -19,7 +19,7 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
     <div className="wrap page">
       <TextLink href="/admin">Painel administrativo</TextLink>
       <PageTitle kicker="PROMOÇÕES" title="Cupons de desconto">
-        <p>Crie códigos de desconto para a cliente digitar no checkout. O desconto vale sobre o valor das peças (não sobre o frete) e cada cliente usa o mesmo cupom uma vez.</p>
+        <p>Crie códigos de desconto para a cliente digitar no checkout. O desconto vale para as peças, para o frete ou para os dois (frete grátis = frete com 100%). Cada cliente usa o mesmo cupom uma vez.</p>
       </PageTitle>
       <Notice query={query} />
       <div className="split">
@@ -38,8 +38,16 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
               </select>
             </label>
             <label>
+              Vale para
+              <select name="scope" defaultValue="pieces">
+                <option value="pieces">Peças</option>
+                <option value="shipping">Frete</option>
+                <option value="all">Peças e frete</option>
+              </select>
+            </label>
+            <label>
               Desconto
-              <input name="value" type="text" inputMode="decimal" required placeholder="10 ou 50,00" />
+              <input name="value" type="text" inputMode="decimal" required placeholder="10, 100 ou 50,00" />
             </label>
             <label>
               Compra mínima (R$)

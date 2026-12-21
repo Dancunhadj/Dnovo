@@ -44,7 +44,9 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_id uuid REFERENCES coupons;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code text;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount integer NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS orders_coupon_idx ON orders(coupon_id);
-ALTER TABLE coupons ENABLE ROW LEVEL SECURITY;`;
+ALTER TABLE coupons ENABLE ROW LEVEL SECURITY;
+ALTER TABLE coupons ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'pieces';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_discount integer NOT NULL DEFAULT 0;`;
 const COUPONS_MYSQL = `CREATE TABLE IF NOT EXISTS coupons (
   id CHAR(36) PRIMARY KEY DEFAULT (UUID()), code VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL, value BIGINT NOT NULL,
   min_amount BIGINT NOT NULL DEFAULT 0, max_uses INT NULL, expires_at DATETIME(6) NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -75,6 +77,8 @@ async function ensureCatalogColumns(db: Database) {
       if (Number(free.rows[0]?.n) === 0) await run(FREE_SHIPPING_MYSQL);
       const coupons = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='discount'");
       if (Number(coupons.rows[0]?.n) === 0) await run(COUPONS_MYSQL);
+      const scope = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='coupons' AND column_name='scope'");
+      if (Number(scope.rows[0]?.n) === 0) await run("ALTER TABLE coupons ADD COLUMN scope VARCHAR(10) NOT NULL DEFAULT 'pieces';\nALTER TABLE orders ADD COLUMN shipping_discount BIGINT NOT NULL DEFAULT 0;");
     } else {
       // SQL embutido (não depende de ler arquivos no servidor). Mesmo conteúdo da migração 016.
       await run(CART_HOLD_SQL);

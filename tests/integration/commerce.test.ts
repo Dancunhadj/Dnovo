@@ -461,4 +461,19 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod2.id]);
   await expect(reserve(buyer, address, false, undefined, "TESTE10")).rejects.toThrow("já usou");
  });
+ it("cupom de frete abate o frete cotado", async () => {
+  const { createCoupon } = await import("../../lib/coupons");
+  const admin = await actor("cupom-frete-admin@example.test", "admin");
+  const buyer = await actor("cupom-frete@example.test", "cliente");
+  await createCoupon(admin, { code: "FRETE50", kind: "percent", scope: "shipping", value: 5000, minAmount: 0, maxUses: null, expiresAt: null });
+  // Libera peças de reservas anteriores do teste (o checkout expira reservas vencidas).
+  await rows("UPDATE orders SET expires_at=now()-interval '1 minute' WHERE status='pending'");
+  await rows("UPDATE products SET free_shipping=false");
+  await reserve(buyer, address, false, "1").catch(() => null);
+  const prod = await one<{ id: string; price: number }>("SELECT id,price FROM products WHERE status='available' AND NOT free_shipping AND owner_id IS DISTINCT FROM $1 ORDER BY id LIMIT 1", [buyer.id]);
+  if (!prod) throw new Error("SEM PECAS");
+  await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod.id]);
+  const order = await one<{ shipping: number; discount: number; shipping_discount: number; external_amount: number }>("SELECT shipping,discount,shipping_discount,external_amount FROM orders WHERE id=$1", [await reserve(buyer, address, false, "1", "frete50")]);
+  expect(order).toEqual({ shipping: FRETE, discount: 0, shipping_discount: Math.floor(FRETE / 2), external_amount: prod.price + FRETE - Math.floor(FRETE / 2) });
+ });
 });
