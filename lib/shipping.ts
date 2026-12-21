@@ -1,0 +1,102 @@
+/**
+ * Cálculo de frete pela SuperFrete (https://developers.superfrete.com).
+ * Cada peça pesa 300 g por padrão e vai numa embalagem de 30 x 22 x 6 cm; a API monta a caixa para várias peças.
+ * Sem SUPERFRETE_TOKEN e SUPERFRETE_CEP_ORIGEM o site segue com frete grátis.
+ */
+export const PIECE_WEIGHT_KG = 0.3;
+const PIECE_BOX = { height: 6, width: 22, length: 30 };
+/** 1 PAC, 2 SEDEX, 17 Mini Envios (Correios), 3 Jadlog, 31 Loggi. */
+const DEFAULT_SERVICES = "1,2,17,3,31";
+
+export type ShippingOption = { id: string; name: string; company: string; priceCents: number; days: number; minDays: number; maxDays: number };
+
+export const onlyDigits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
+
+function settings() {
+  const token = process.env.SUPERFRETE_TOKEN?.trim();
+  const origin = onlyDigits(process.env.SUPERFRETE_CEP_ORIGEM);
+  if (!token || origin.length !== 8) return null;
+  const sandbox = process.env.SUPERFRETE_SANDBOX === "1";
+  return {
+    token,
+    origin,
+    url: (process.env.SUPERFRETE_API_URL?.trim() || (sandbox ? "https://sandbox.superfrete.com" : "https://api.superfrete.com")) + "/api/v0/calculator",
+    services: process.env.SUPERFRETE_SERVICOS?.trim() || DEFAULT_SERVICES,
+  };
+}
+
+export const isShippingConfigured = () => settings() !== null;
+
+type ApiQuote = {
+  id: number | string; name: string; price?: number | string; delivery_time?: number;
+  delivery_range?: { min?: number; max?: number }; company?: { name?: string }; error?: string; has_error?: boolean;
+};
+
+/** Converte a resposta da SuperFrete em opções com preço, da mais barata para a mais cara. */
+export function parseQuotes(data: unknown): ShippingOption[] {
+  if (!Array.isArray(data)) return [];
+  return (data as ApiQuote[])
+    .filter((q) => !q.error && !q.has_error && q.price !== undefined && Number(q.price) > 0)
+    .map((q) => {
+      const days = Number(q.delivery_time ?? q.delivery_range?.max ?? 0);
+      return {
+        id: String(q.id),
+        name: q.name,
+        company: q.company?.name ?? "",
+        priceCents: Math.round(Number(q.price) * 100),
+        days,
+        minDays: Number(q.delivery_range?.min ?? days),
+        maxDays: Number(q.delivery_range?.max ?? days),
+      };
+    })
+    .sort((a, b) => a.priceCents - b.priceCents || a.days - b.days);
+}
+
+export class ShippingError extends Error {}
+
+/** Cota o frete até o CEP para `pieces` peças. Lança ShippingError com mensagem para a cliente. */
+export async function quoteShipping(postal: string, pieces: number): Promise<ShippingOption[]> {
+  const config = settings();
+  if (!config) throw new ShippingError("Cálculo de frete indisponível no momento.");
+  const to = onlyDigits(postal);
+  if (to.length !== 8) throw new ShippingError("Informe um CEP válido.");
+  const quantity = Math.max(1, Math.min(50, Math.floor(pieces) || 1));
+  let response: Response;
+  try {
+    response = await fetch(config.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + config.token,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": "DNovo/1.0 (" + (process.env.SMTP_USER?.trim() || "site@dnovo.com.br") + ")",
+      },
+      body: JSON.stringify({
+        from: { postal_code: config.origin },
+        to: { postal_code: to },
+        services: config.services,
+        options: { own_hand: false, receipt: false, insurance_value: 0, use_insurance_value: false },
+        products: [{ quantity, weight: PIECE_WEIGHT_KG, ...PIECE_BOX }],
+      }),
+      signal: AbortSignal.timeout(10_000),
+      cache: "no-store",
+    });
+  } catch (error) {
+    console.error("[dnovo:frete] Falha ao chamar a SuperFrete.", error);
+    throw new ShippingError("Não foi possível calcular o frete agora. Tente novamente.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status !== 400) console.error("[dnovo:frete] SuperFrete respondeu", response.status, data);
+    throw new ShippingError("Não há opções de envio para este CEP.");
+  }
+  const options = parseQuotes(data);
+  if (!options.length) throw new ShippingError("Não há opções de envio para este CEP.");
+  return options;
+}
+
+export function formatDays(o: Pick<ShippingOption, "minDays" | "maxDays">) {
+  if (o.minDays && o.maxDays && o.minDays !== o.maxDays) return `${o.minDays} a ${o.maxDays} dias úteis`;
+  const n = o.maxDays || o.minDays;
+  return n === 1 ? "1 dia útil" : `${n} dias úteis`;
+}
