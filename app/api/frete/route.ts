@@ -8,6 +8,7 @@ export async function GET(request: Request) {
     return Response.json({ options });
   } catch (error) {
     const message = error instanceof ShippingError ? error.message : "Não foi possível calcular o frete agora.";
-    return Response.json({ error: message }, { status: 400 });
+    const detail = error instanceof ShippingError ? error.detail : undefined;
+    return Response.json({ error: message, ...(detail ? { superfrete: detail } : {}) }, { status: 400 });
   }
 }
