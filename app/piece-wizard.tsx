@@ -33,22 +33,20 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => v
   const [index, setIndex] = useState(0);
   const [category, setCategory] = useState<string>("");
   const [summary, setSummary] = useState<[string, string, number][]>([]);
-  // Escolha única avança sozinha; a última pergunta de escolha (conservação) vem antes das fotos, então nunca pula a revisão.
-  const pick = () => { const from = index; setTimeout(() => setIndex((i) => (i === from ? i + 1 : i)), 220); };
   const items = catalog.items[category] ?? [];
   const sizes = category === "Calçados" ? shoeSizes : category === "Roupas" ? clothingSizes : [];
 
   const steps: Step[] = [
     { id: "name", title: "Qual é o nome da peça?", hint: "Ex.: Blazer de linho cru, Bolsa Speedy 30.", render: () => <input name="name" aria-label="Nome da peça" required minLength={2} autoComplete="off" /> },
-    { id: "gender", title: "Para qual gênero?", render: () => <Choices name="gender" options={genders} onPick={pick} /> },
-    { id: "age_group", title: "É adulto ou infantil?", render: () => <Choices name="age_group" options={ageGroups} onPick={pick} /> },
-    { id: "category", title: "Qual a categoria?", render: () => <Choices name="category" options={catalog.categories} onPick={(v) => { setCategory(v); pick(); }} /> },
-    { id: "item", title: "E qual o tipo de item?", hint: category ? `Itens de ${category}.` : undefined, render: () => <div key={category}><Choices name="item" options={items} onPick={pick} /></div> },
+    { id: "gender", title: "Para qual gênero?", render: () => <Choices name="gender" options={genders} /> },
+    { id: "age_group", title: "É adulto ou infantil?", render: () => <Choices name="age_group" options={ageGroups} /> },
+    { id: "category", title: "Qual a categoria?", render: () => <Choices name="category" options={catalog.categories} onPick={setCategory} /> },
+    { id: "item", title: "E qual o tipo de item?", hint: category ? `Itens de ${category}.` : undefined, render: () => <div key={category}><Choices name="item" options={items} /></div> },
     { id: "brand", title: "Qual a marca?", hint: "Se não souber, escreva “Não sei”.", render: () => <input name="brand" aria-label="Marca" required autoComplete="off" /> },
     { id: "size", title: "Qual o tamanho?", hint: "Use o que está na etiqueta. Se não houver, escreva “Único”.", render: () => <><input name="size" aria-label="Tamanho" required list="wizard-sizes" autoComplete="off" /><datalist id="wizard-sizes">{sizes.map((s) => <option key={s} value={s} />)}</datalist></> },
     { id: "color", title: "Qual a cor predominante?", render: () => <input name="color" aria-label="Cor" required autoComplete="off" /> },
     { id: "material", title: "De que material ela é feita?", hint: "Ex.: couro, linho, seda. Se não souber, escreva “Não sei”.", render: () => <input name="material" aria-label="Material" required autoComplete="off" /> },
-    { id: "condition", title: "Como está a conservação?", render: () => <Choices name="condition" options={conditions} onPick={pick} /> },
+    { id: "condition", title: "Como está a conservação?", render: () => <Choices name="condition" options={conditions} /> },
     { id: "usage", title: "Há quanto tempo você usa?", optional: true, hint: "Ex.: usei 3 vezes, comprei em 2022.", render: () => <input name="usage" aria-label="Tempo de uso" autoComplete="off" /> },
     { id: "documents", title: "Tem etiquetas, embalagem ou nota?", optional: true, hint: "Conte o que acompanha a peça: dust bag, caixa, certificado, nota fiscal.", render: () => <input name="documents" aria-label="Etiquetas, embalagem e documentos" autoComplete="off" /> },
     { id: "description", title: "Descreva a peça", hint: "Modelagem, caimento, detalhes que valorizam. Quanto mais completo, melhor a proposta.", render: () => <textarea name="description" aria-label="Descrição" required minLength={4} /> },
