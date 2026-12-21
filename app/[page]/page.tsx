@@ -16,7 +16,7 @@ import {
   genders,
 } from "../../domain/rules";
 import { formatBpsPercent } from "../../lib/money";
-import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, hideDemoSql, PRODUCT_SELECT, SHOPPABLE_SQL, releaseExpiredReservations, type Order, type Product } from "../../lib/shop";
+import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, hideDemoSql, PRODUCT_SELECT, SHOPPABLE_SQL, releaseExpiredReservations, renewCartHolds, type Order, type Product } from "../../lib/shop";
 import { brandLogoVersions } from "../../lib/brands";
 import { getCatalog } from "../../lib/catalog";
 import { BrandLogo } from "../brand-logo";
@@ -88,6 +88,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
   if(page==="cadastrar-peca") return <div className="wrap page wizard-page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Cadastrar uma peça"><p>Uma pergunta por vez. Leva uns 3 minutos.</p></PageTitle><Notice query={query}/><PieceWizard action={submitPiece} catalog={await getCatalog()}/></div>;
   if(["favoritos","carrinho","checkout"].includes(page)) {
     const saved=page==="favoritos";
+    if(!saved) await renewCartHolds(actor.id);
     const [products,config,holds,fichaRow]=await Promise.all([
       rows<Product>(`${PRODUCT_SELECT} JOIN ${saved?"favorites":"cart"} c ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL} ORDER BY p.name`,[actor.id]),
       commercial(),
