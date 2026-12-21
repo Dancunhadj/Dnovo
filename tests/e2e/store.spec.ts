@@ -56,7 +56,7 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await next(); await next();
  await seller.getByLabel("Descrição",{exact:true}).fill("Blazer de linho em excelente estado."); await next();
  await next();
- await seller.getByLabel("Fotografias").setInputFiles(["public/images/piece-2.webp","public/images/piece-3.webp"]); await next();
+ await seller.getByLabel("Foto frente").setInputFiles("public/images/piece-2.webp"); await seller.getByLabel("Foto costas").setInputFiles("public/images/piece-3.webp"); await seller.getByLabel("Foto etiqueta").setInputFiles("public/images/piece-2.webp"); await next();
  await expect(seller.getByRole("heading",{name:"Confira antes de enviar"})).toBeVisible();
  await seller.getByRole("button",{name:"Enviar para avaliação"}).click();
  await expect(seller).toHaveURL(/\/pecas\/[a-f0-9-]+$/);
