@@ -195,7 +195,7 @@ async function Catalog({page,query}:{page:string;query:Record<string,string|unde
         <label>Item<select name="item" defaultValue={itemFilter}><option value="">Todos os itens</option>{(category?[category]:categories).map(c=><optgroup key={c} label={c}>{taxonomy.items[c]?.map(i=><option key={c+i} value={i}>{i}</option>)}</optgroup>)}</select></label>
         <label>Faixa<select name="faixa" defaultValue={ageGroup}><option value="">Adulto e infantil</option>{ageGroups.map(a=><option key={a}>{a}</option>)}</select></label>
         <label>Conservação<select name="estado" defaultValue={query.estado??""}><option value="">Todos os estados</option>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
-        <label>Marca<input name="marca" defaultValue={query.marca} placeholder="Ex: Acervo 01"/></label>
+        <label>Marca<input name="marca" defaultValue={query.marca} placeholder="Ex: Andrea Bogosian"/></label>
         {[["tamanho","Tamanho"],["cor","Cor"],["material","Material"],["min","Preço mínimo em R$"],["max","Preço máximo em R$"]].map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={query[key]} type={["min","max"].includes(key)?"number":"text"} min={0}/></label>)}
       </div></details></form></search></FiltersToggle>
     {visibleProducts.some(p=>p.demo)&&<p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
