@@ -1,9 +1,8 @@
 "use client";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ageGroups, conditions, genders } from "../domain/rules";
 import type { Catalog } from "../lib/catalog";
 import { clothingSizes, shoeSizes } from "../domain/customer";
-import { SubmitButton } from "./submit-button";
 import { Upload } from "./upload";
 
 type Step = { id: string; title: string; hint?: string; optional?: boolean; render: () => ReactNode };
@@ -28,7 +27,7 @@ function Choices({ name, options, value, onPick }: { name: string; options: read
 }
 
 /** Cadastro de peça em etapas: uma pergunta por tela, com revisão no final. Todos os campos ficam no mesmo formulário. */
-export function PieceWizard({ action, catalog }: { action: (form: FormData) => void | Promise<void>; catalog: Catalog }) {
+export function PieceWizard({ action, catalog }: { action: (form: FormData) => Promise<{ error: string } | void>; catalog: Catalog }) {
   const form = useRef<HTMLFormElement>(null);
   const [index, setIndex] = useState(0);
   const [category, setCategory] = useState<string>("");
@@ -61,6 +60,22 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => v
     ) },
   ];
   const last = steps.length - 1;
+  const [sending, startSending] = useTransition();
+  const [error, setError] = useState("");
+  // Envia sem o reset automático do React: se o servidor recusar, nada do que foi preenchido se perde.
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!form.current || sending || index !== last) return;
+    const bad = steps.findIndex((_, i) => i < last && Array.from(sectionOf(i)?.querySelectorAll<HTMLInputElement>("input,select,textarea") ?? []).some((f) => !f.checkValidity()));
+    if (bad >= 0) { setIndex(bad); setTimeout(() => validStep(bad), 50); return; }
+    const data = new FormData(form.current);
+    setError("");
+    // Se o servidor recusar, o formulário fica como está (respostas e fotos) e a pessoa volta só à etapa com problema.
+    startSending(async () => {
+      const result = await action(data);
+      if (result?.error) { setError(result.error); if (/foto|imagem/i.test(result.error)) setIndex(steps.findIndex((s) => s.id === "photos")); }
+    });
+  };
   const current = steps[index];
 
   const sectionOf = (i: number) => form.current?.querySelector<HTMLElement>(`[data-step="${i}"]`);
@@ -95,7 +110,7 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => v
   };
 
   return (
-    <form ref={form} action={action} className="wizard panel" onKeyDown={onKeyDown}>
+    <form ref={form} className="wizard panel" onKeyDown={onKeyDown} onSubmit={onSubmit}>
       <div className="wizard-progress" aria-hidden="true"><span style={{ width: `${((index + 1) / steps.length) * 100}%` }} /></div>
       <p className="wizard-count">Passo {index + 1} de {steps.length}{current.optional ? " · opcional" : ""}</p>
       {steps.map((step, i) => (
@@ -105,11 +120,12 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => v
           <div className="wizard-field">{step.render()}</div>
         </section>
       ))}
+      {error && <p className="notice error" role="alert">{error}</p>}
       <div className="wizard-actions">
         {index > 0 ? <button type="button" className="button" onClick={() => setIndex(index - 1)}>Voltar</button> : <span />}
         {index < last
-          ? <button type="button" className="button primary" onClick={goNext}>{current.optional ? "Próximo (pode pular)" : "Próximo"}</button>
-          : <SubmitButton pendingLabel="Enviando...">Enviar para avaliação</SubmitButton>}
+          ? <button key="next" type="button" className="button primary" onClick={goNext}>{current.optional ? "Próximo (pode pular)" : "Próximo"}</button>
+          : <button key="submit" type="submit" className="button primary" disabled={sending} aria-busy={sending}>{sending ? "Enviando..." : "Enviar para avaliação"}</button>}
       </div>
       {index < last && <p className="wizard-tip muted">Dica: aperte Enter para avançar.</p>}
     </form>

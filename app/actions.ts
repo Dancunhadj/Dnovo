@@ -117,7 +117,7 @@ export async function resetPassword(form: FormData) {
   result("/login", "ok", "Senha redefinida com sucesso. Entre com a nova senha.");
 }
 
-export async function submitPiece(form:FormData) {
+export async function submitPiece(form:FormData):Promise<{error:string}|void> {
   let id:string;
   try {
     const actor=await user();
@@ -141,7 +141,7 @@ export async function submitPiece(form:FormData) {
       subject: `Nova peça cadastrada: ${fields.name}`,
       text: `Peça "${fields.name}" (${fields.category}, ${fields.brand}) cadastrada por ${actor.name} (${actor.email}).`,
     });
-  } catch(error) { result("/cadastrar-peca","erro",fail(error)); }
+  } catch(error) { return { error: fail(error) }; }
   redirect("/pecas/"+id);
 }
 export async function pieceAction(form:FormData) {
