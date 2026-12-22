@@ -2837,11 +2837,14 @@ label.check input { width: auto; margin-top: 3px; }
 .photo-slot:hover .photo-slot-box { border-color: var(--taupe); box-shadow: var(--shadow-sm); }
 .photo-slot:focus-within .photo-slot-box { outline: 2px solid var(--olive); outline-offset: 3px; }
 .photo-slot.is-filled .photo-slot-box { border-color: var(--olive); }
-.photo-slot input, .photo-extra-link input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 2; }
+.photo-extra-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.photo-slot input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 2; }
 .photo-slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .photo-slot-plus { font-size: 2rem; font-weight: 300; color: var(--taupe); }
 .photo-slot-label { font-size: 0.95rem; font-weight: 500; }
 .photo-extra { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 14px 0 0.75rem; }
 .photo-extra-link { position: relative; color: var(--olive-dark); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .photo-extra-link:focus-within { outline: 2px solid var(--olive); outline-offset: 3px; }
-.photo-extra img { width: 48px; height: 48px; object-fit: cover; border-radius: var(--radius-sm); }
+.photo-extra-thumb { position: relative; display: inline-flex; }
+.photo-extra-thumb img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--olive); }
+.photo-extra-thumb button { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--olive-dark); color: var(--white); font-size: 14px; line-height: 22px; cursor: pointer; }

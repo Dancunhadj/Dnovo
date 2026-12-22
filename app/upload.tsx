@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 type Preview = { url: string; name: string };
 const required = [
@@ -8,26 +8,73 @@ const required = [
   { name: "photo_tag", label: "Etiqueta" },
 ] as const;
 export const maxExtraPhotos = 3;
+const extraSlots = Array.from({ length: maxExtraPhotos }, (_, i) => `photo_extra_${i}`);
+const accept = "image/jpeg,image/png,image/webp,image/heic,image/heif";
+const maxSide = 1600;
+const maxBytes = 1_900_000;
 
-/** Três fotos obrigatórias (frente, costas, etiqueta) e um quadrado para até 3 extras: máximo de 6 no total. */
+/** Reduz a foto no navegador (fotos de celular passam de 2 MB e podem vir em HEIC) e devolve um JPEG. */
+async function shrink(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  for (const quality of [0.85, 0.7, 0.55]) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (blob && blob.size <= maxBytes) return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  }
+  throw new Error("too-big");
+}
+
+/** Três fotos obrigatórias (frente, costas, etiqueta) e até 3 extras em "Enviar mais": máximo de 6 no total. */
 export function Upload() {
-  const [slots, setSlots] = useState<Record<string, Preview | undefined>>({});
-  const [extras, setExtras] = useState<Preview[]>([]);
-  const [extraError, setExtraError] = useState("");
-  useEffect(() => () => Object.values(slots).forEach((p) => p && URL.revokeObjectURL(p.url)), [slots]);
-  useEffect(() => () => extras.forEach((p) => URL.revokeObjectURL(p.url)), [extras]);
-  const preview = (file: File) => ({ url: URL.createObjectURL(file), name: file.name });
+  const [previews, setPreviews] = useState<Record<string, Preview | undefined>>({});
+  const [busy, setBusy] = useState(0);
+  const [error, setError] = useState("");
+  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
+  const urls = useRef(new Set<string>());
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  const setPreview = (name: string, file?: File) => setPreviews((all) => {
+    const old = all[name];
+    if (old) { URL.revokeObjectURL(old.url); urls.current.delete(old.url); }
+    if (!file) return { ...all, [name]: undefined };
+    const url = URL.createObjectURL(file); urls.current.add(url);
+    return { ...all, [name]: { url, name: file.name } };
+  });
+  const clear = (name: string) => { const input = inputs.current[name]; if (input) input.value = ""; setPreview(name); };
+
+  const onPick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const slot = input.dataset.slot!;
+    const original = input.files?.[0];
+    if (!original) { setPreview(slot); return; }
+    setError(""); setBusy((n) => n + 1);
+    try {
+      const file = await shrink(original);
+      const list = new DataTransfer(); list.items.add(file); input.files = list.files;
+      setPreview(slot, file);
+    } catch {
+      input.value = ""; setPreview(slot);
+      setError("Não conseguimos abrir essa foto. Tente outra imagem (JPG, PNG ou foto da galeria).");
+    } finally { setBusy((n) => n - 1); }
+  };
+
+  const extrasUsed = extraSlots.filter((name) => previews[name]);
+  const nextExtra = extraSlots.find((name) => !previews[name]);
 
   return (
-    <div className="span-2">
+    <div className="span-2" aria-busy={busy > 0}>
       <div className="photo-slots">
         {required.map((slot) => {
-          const current = slots[slot.name];
+          const current = previews[slot.name];
           return (
             <label key={slot.name} className={`photo-slot${current ? " is-filled" : ""}`}>
               <span className="photo-slot-box">
-                <input name={slot.name} type="file" accept="image/jpeg,image/png,image/webp" required aria-label={`Foto ${slot.label.toLowerCase()}`}
-                  onChange={(e) => { const file = e.target.files?.[0]; setSlots((s) => ({ ...s, [slot.name]: file ? preview(file) : undefined })); }} />
+                <input ref={(el) => { inputs.current[slot.name] = el; }} name={slot.name} data-slot={slot.name} type="file" accept={accept} required aria-label={`Foto ${slot.label.toLowerCase()}`} onChange={onPick} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {current ? <img src={current.url} alt={`${slot.label}: ${current.name}`} /> : <span className="photo-slot-plus" aria-hidden="true">+</span>}
               </span>
@@ -37,20 +84,21 @@ export function Upload() {
         })}
       </div>
       <div className="photo-extra">
-        <label className="photo-extra-link">
-          <input name="photos_extra" type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Fotos extras"
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              if (files.length > maxExtraPhotos) { e.target.value = ""; setExtras([]); setExtraError(`Escolha no máximo ${maxExtraPhotos} fotos extras.`); return; }
-              setExtraError(""); setExtras(files.map(preview));
-            }} />
-          {extras.length ? `Trocar fotos extras (${extras.length})` : "Enviar mais"}
-        </label>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {extras.map((p) => <img key={p.url} src={p.url} width={48} height={48} alt={p.name} />)}
+        {extraSlots.map((name, i) => (
+          <input key={name} id={name} ref={(el) => { inputs.current[name] = el; }} name="photos_extra" data-slot={name} type="file" accept={accept} className="photo-extra-input" tabIndex={-1} aria-label={`Foto extra ${i + 1}`} onChange={onPick} />
+        ))}
+        {extrasUsed.map((name) => (
+          <span key={name} className="photo-extra-thumb">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={previews[name]!.url} width={56} height={56} alt={previews[name]!.name} />
+            <button type="button" aria-label="Remover foto extra" onClick={() => clear(name)}>×</button>
+          </span>
+        ))}
+        {nextExtra && <label htmlFor={nextExtra} className="photo-extra-link">Enviar mais{extrasUsed.length ? ` (${maxExtraPhotos - extrasUsed.length} restante${maxExtraPhotos - extrasUsed.length > 1 ? "s" : ""})` : ""}</label>}
       </div>
-      {extraError && <p className="error" role="alert">{extraError}</p>}
-      <p className="muted">Frente, costas e etiqueta são obrigatórias. Em “Enviar mais” você pode incluir até 3 fotos extras (no máximo 2 MB cada).</p>
+      {busy > 0 && <p className="muted" role="status">Preparando foto...</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <p className="muted">Frente, costas e etiqueta são obrigatórias. Em “Enviar mais” você pode incluir até 3 fotos extras, uma de cada vez.</p>
     </div>
   );
 }
