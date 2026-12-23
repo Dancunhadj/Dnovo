@@ -64,7 +64,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
           <label><input type="checkbox" name="free_shipping" defaultChecked={Boolean(item.free_shipping)} />Frete grátis (promoção)</label>
           <p className="span-2 muted">
             {priceLocked
-              ? "O preço fica bloqueado enquanto a peça está reservada, vendida ou retirada."
+              ? "O preço fica bloqueado enquanto a peça está aguardando pagamento, vendida ou retirada."
               : item.mode === "consigned"
                 ? actor.role === "superadmin"
                   ? `Peça consignada, mínimo do contrato ${brl(item.floor)}. Como Super Admin, você pode vender abaixo dele.`

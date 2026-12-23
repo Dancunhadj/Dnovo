@@ -4,6 +4,7 @@ import { z } from "zod";
 import { currentUser, permitted } from "../../../lib/auth";
 import { one, rows } from "../../../lib/db";
 import { commercial, latestInspection, latestProposal, type Submission } from "../../../lib/workflow";
+import { STAFF_STATUS_SQL, releaseExpiredReservations } from "../../../lib/shop";
 import { listCashbackPromotions } from "../../../lib/cashback";
 import { brl, centsToCoins, date, describeDepreciationCurve, dnovoCoinFromPrice, formatCoins, options, share, statusNames } from "../../../domain/rules";
 import { listMeasures } from "../../../domain/measures";
@@ -22,6 +23,12 @@ export default async function Piece({params,searchParams}:{params:Promise<{id:st
   const item=await one<Submission>("SELECT * FROM submissions WHERE id=$1",[id]);
   const owner=item?.owner_id===actor.id;
   if(!item||(!owner&&!["review","receive","inspect","publish"].some(p=>permitted(actor,p)))) notFound();
+  // A equipe vê a situação do anúncio (aguardando pagamento, vendida); a cliente continua vendo a etapa da peça.
+  let shownStatus=item.status;
+  if(actor.role!=="cliente") {
+    await releaseExpiredReservations();
+    shownStatus=(await one<{status:string}>(`SELECT ${STAFF_STATUS_SQL} status FROM submissions s WHERE s.id=$1`,[id]))?.status??item.status;
+  }
   const [proposal,inspection,photos,timeline,brand,product,config,cashbackPromos]=await Promise.all([
     latestProposal(id),latestInspection(id),rows<{id:string;stage:string}>("SELECT id,stage FROM photos WHERE submission_id=$1 ORDER BY position",[id]),
     rows<{action:string;created_at:string}>("SELECT action,created_at FROM audit WHERE entity_id=$1 ORDER BY created_at",[id]),
@@ -45,7 +52,7 @@ export default async function Piece({params,searchParams}:{params:Promise<{id:st
   return <div className="wrap page"><TextLink href={owner?"/conta":"/admin"}>{owner?"Minha conta":"Painel administrativo"}</TextLink><PageTitle title={item.name}><p>{item.brand} · {item.size} · {item.condition}</p></PageTitle><Notice query={query}/>
     {item.house?<p className="muted">Peça do brechó · estoque próprio, sem comissão</p>:<div className="stepper" aria-label="Progresso da peça">{steps.map((label,idx)=><div key={label} className={"stepper-item"+(idx<stageIndex?" done":idx===stageIndex?" current":"")}>{label}</div>)}</div>}
     <div className="detail"><div>
-      <div className="panel"><Status value={item.status}/><p>{item.description}</p>{listMeasures(item.details).length>0&&<p>Medidas: {listMeasures(item.details).map(([label,value])=>label+" "+value).join(" · ")}</p>}{item.tracking&&<p>Rastreamento: <strong>{item.tracking}</strong></p>}{item.inbound_id&&<p>Lote: <code>{item.inbound_id}</code></p>}{product&&product.status!=="withdrawn"&&<p><Link href={"/produto/"+product.slug}>Ver anúncio · {brl(product.price)} ({dnovoCoinFromPrice(product.price,config)})</Link></p>}
+      <div className="panel"><Status value={shownStatus}/><p>{item.description}</p>{listMeasures(item.details).length>0&&<p>Medidas: {listMeasures(item.details).map(([label,value])=>label+" "+value).join(" · ")}</p>}{item.tracking&&<p>Rastreamento: <strong>{item.tracking}</strong></p>}{item.inbound_id&&<p>Lote: <code>{item.inbound_id}</code></p>}{product&&product.status!=="withdrawn"&&<p><Link href={"/produto/"+product.slug}>Ver anúncio · {brl(product.price)} ({dnovoCoinFromPrice(product.price,config)})</Link></p>}
       <div className="inline">{submissionPhotos.map((p,i)=><a key={p.id} href={"/api/fotos/"+p.id} className="thumb private-thumb" aria-label={"Abrir foto "+(i+1)}><PieceImage src={"/api/fotos/"+p.id} name={"Foto "+(i+1)}/></a>)}</div></div>
       {inspection&&<section className="panel stack"><h3>Última inspeção física</h3><div><Status value={inspection.result}/> <span className="muted">· {date(inspection.created_at)}</span></div><p>{inspection.notes}</p>{inspection.suggested_resale&&<p>Novo valor sugerido: <strong>{brl(inspection.suggested_resale)}</strong></p>}{inspectionPhotos.length>0&&<div className="inline">{inspectionPhotos.map((p,i)=><a key={p.id} href={"/api/fotos/"+p.id} className="thumb private-thumb" aria-label={"Abrir foto da inspeção "+(i+1)}><PieceImage src={"/api/fotos/"+p.id} name={"Foto da inspeção "+(i+1)}/></a>)}</div>}</section>}
       <section className="panel"><h3>Linha do tempo</h3><ol className="timeline">{timeline.map((e,i)=><li key={i}><strong>{statusNames[e.action]??({"respond":"Resposta registrada","withdraw":"Retirada solicitada","return":"Devolução registrada"} as Record<string,string>)[e.action]??e.action}</strong> · {date(e.created_at)}</li>)}</ol></section>

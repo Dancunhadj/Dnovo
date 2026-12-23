@@ -106,6 +106,15 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await expect(buyer).toHaveURL(/\/pedidos\/[a-f0-9-]+$/);
  const order=buyer.url();
  const orderId=order.split("/").pop();
+ const staffSees=async(label:string)=>{
+  await admin.goto("/admin");
+  await expect(admin.locator("#avaliacoes .row").filter({has:admin.locator(`a[href="/pecas/${id}"]`)}).locator(".status")).toHaveText(label);
+  await admin.goto("/admin/produtos");
+  await expect(admin.locator("tr").filter({has:admin.locator(`a[href="/produto/${id}"]`)}).locator(".cell-status")).toHaveText(label);
+  await admin.goto(piece);
+  await expect(admin.getByText(label,{exact:true})).toBeVisible();
+ };
+ await staffSees("Aguardando pagamento");
  const body=JSON.stringify({id:"e2e-"+orderId,orderId,amount:40000+2500}); // peça + frete PAC simulado
  const timestamp=String(Math.floor(Date.now()/1000));
  const signature=createHmac("sha256","sandbox-test-secret").update(timestamp+"."+body).digest("hex");
@@ -114,6 +123,7 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  for(let i=0;i<2;i++) expect((await request.post("/api/pagamentos/sandbox",{data:body,headers})).status()).toBe(200);
  await buyer.goto(order);
  await expect(buyer.getByText("Pago",{exact:true})).toBeVisible();
+ await staffSees("Vendida");
  await seller.goto("/carteira");
  await expect(seller.getByText("Valores pendentes").getByText(/240,00/)).toBeVisible();
  await admin.goto(order);

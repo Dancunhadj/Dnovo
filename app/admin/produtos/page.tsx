@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { currentUser, permitted } from "../../../lib/auth";
 import { rows } from "../../../lib/db";
 import { getCatalog } from "../../../lib/catalog";
+import { releaseExpiredReservations } from "../../../lib/shop";
 import { Empty, Notice, PageTitle, TextLink } from "../../ui";
 import type { TableProduct } from "./product-row";
 import { ProductTable } from "./product-table";
@@ -10,7 +11,7 @@ import { ProductTable } from "./product-table";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Peças anunciadas", robots: { index: false, follow: false } };
 
-const tabs = [["available", "Anunciadas"], ["reserved", "Reservadas"], ["sold", "Vendidas"], ["all", "Todas"]] as const;
+const tabs = [["all", "Todas"], ["available", "Anunciadas"], ["reserved", "Aguardando pagamento"], ["sold", "Vendidas"]] as const;
 
 export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await currentUser();
@@ -21,15 +22,16 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   const catalog = await getCatalog();
   const categories = catalog.categories;
   const category = categories.find((c) => c === query.categoria) ?? "";
-  const status = tabs.find(([s]) => s === query.status)?.[0] ?? "available";
+  const status = tabs.find(([s]) => s === query.status)?.[0] ?? "all";
   const demo = process.env.DNOVO_DEMO === "1";
+  await releaseExpiredReservations();
   const [items, counts] = await Promise.all([
     rows<TableProduct>(
       `SELECT p.id,p.slug,p.sku,p.name,p.brand,p.category,p.item,p.gender,p.age_group,p.size,p.color,p.material,p.condition,p.description,p.price,p.floor,p.mode,p.status,p.featured,p.free_shipping,p.image,u.name owner_name,u.email owner_email
        FROM products p LEFT JOIN users u ON u.id=p.owner_id
        WHERE ($5 OR NOT p.demo) AND ($1='' OR p.name ILIKE $4 OR p.brand ILIKE $4 OR p.sku ILIKE $4 OR p.item ILIKE $4 OR u.name ILIKE $4)
          AND ($2='' OR p.category=$2) AND ($3='all' OR p.status=$3)
-       ORDER BY p.published_at DESC LIMIT 500`,
+       ORDER BY (p.status='withdrawn'),p.published_at DESC LIMIT 500`,
       [term, category, status, "%" + term + "%", demo],
     ),
     rows<{ status: string; n: number }>("SELECT status, count(*)::int n FROM products WHERE ($1 OR NOT demo) GROUP BY status", [demo]),

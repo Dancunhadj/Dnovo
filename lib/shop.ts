@@ -135,6 +135,12 @@ type Snapshot = {
 };
 
 /**
+ * Situação da peça para a equipe (envio `s`): depois de publicada, vale a do anúncio.
+ * Reservada quer dizer que há um pedido aguardando pagamento; se ele vencer, volta a "Publicada".
+ */
+export const STAFF_STATUS_SQL = `COALESCE((SELECT CASE p.status WHEN 'reserved' THEN 'pending' ELSE 'sold' END FROM products p
+  WHERE p.submission_id=s.id AND s.status='PUBLISHED' AND p.status IN ('reserved','sold') LIMIT 1),s.status)`;
+/**
  * Uma peça vendida sai da loja: só a compradora, a dona da peça (consignação) e a equipe
  * continuam vendo o anúncio (por exemplo, pelos links do pedido ou da peça cadastrada).
  */
