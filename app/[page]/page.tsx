@@ -23,8 +23,7 @@ import { BrandLogo } from "../brand-logo";
 import { isMercadoPagoConfigured, isPaymentEnabled } from "../../lib/payments/mercadopago";
 import { authenticate, changePassword, checkout, logout, productAction, requestPasswordReset, resetPassword, runPrices, saveProfile, submitPiece, walletAction } from "../actions";
 import { ProfileFields } from "../profile-fields";
-import { SellPage } from "../sell-page";
-import { CheckoutShipping } from "../shipping-calculator";
+import { CheckoutShipping, SellerShippingCalculator } from "../shipping-calculator";
 import { readProfile } from "../../domain/customer";
 import { categoryLinks, Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } from "../ui";
 import { CartTimer } from "../cart-timer";
@@ -61,7 +60,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     const [brands,logos]=await Promise.all([rows<{brand:string;total:number}>(`SELECT brand,count(*)::int total FROM products WHERE status='available' AND ${hideDemoSql("")} GROUP BY brand ORDER BY brand`),brandLogoVersions()]);
     return <div className="wrap page"><PageTitle title="Marcas"/><div className="brand-grid">{brands.map(b=><Link className="brand-card" key={b.brand} href={"/comprar?marca="+encodeURIComponent(b.brand)}><BrandLogo brand={b.brand} version={logos.get(b.brand)} height={76}/><strong>{b.brand}</strong><span className="muted">{b.total} {b.total===1?"peça":"peças"}</span></Link>)}</div></div>;
   }
-  if(page==="venda") return <SellPage/>;
+  if(page==="venda") return <div className="wrap page"><PageTitle kicker="VENDA SUAS PEÇAS" title="Seu acervo pode ganhar uma nova história."><p>Cadastre suas peças para receber uma proposta de compra direta ou consignação. A proposta vem antes do envio, e o frete até o D Novo é por conta de quem vende.</p></PageTitle><div className="metrics">{[["01","Cadastre","Envie fotos, medidas e informações sobre a conservação."],["02","Escolha","Veja os valores e escolha entre as modalidades disponíveis."],["03","Envie","Após o aceite, envie a peça para inspeção física. O frete até o D Novo é por sua conta, e você imprime a etiqueta aqui no site."]].map(([step,title,description])=><div className="panel" key={title}><span className="eyebrow">{step}</span><h3>{title}</h3><p>{description}</p></div>)}</div><div className="sell-shipping"><div><h2 id="sell-shipping">Quanto custa enviar até o D Novo?</h2><p>O envio da peça até o D Novo é por conta de quem vende. Veja uma estimativa a partir do seu CEP.</p></div><SellerShippingCalculator choosePieces labelledBy="sell-shipping"/></div><Link className="button primary" href="/cadastrar-peca">Cadastrar uma peça</Link></div>;
   if(page==="login"||page==="cadastro") {
     const register=page==="cadastro";
     return <div className="wrap page"><div className={register?"auth-card wide":"auth-card"}><PageTitle kicker="MINHA CONTA" title={register?"Criar conta":"Entrar"}><p>{register?"Cadastre-se para comprar, acompanhar pedidos e enviar suas peças.":"Entre para acompanhar suas compras, peças e repasses."}</p></PageTitle><Notice query={query}/><form className="panel stack" action={authenticate}><input type="hidden" name="mode" value={register?"register":"login"}/>
