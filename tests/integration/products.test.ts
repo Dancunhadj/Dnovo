@@ -1,10 +1,12 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { User } from "../../lib/auth";
-import { database, one } from "../../lib/db";
-import { deleteProduct, reprice, updateProduct, type ProductEdit } from "../../lib/shop";
+import { database, one, rows } from "../../lib/db";
+import { HOUSE_PIECES_SQL } from "../../lib/house-sql";
+import { createPiece, type PieceFields } from "../../lib/workflow";
+import { confirmPayment, deleteProduct, reprice, reserve, updateProduct, type ProductEdit } from "../../lib/shop";
 
 let directory: string;
 let superadmin: User;
@@ -76,4 +78,39 @@ it("exclui a peça do site, mas não peça vendida", async () => {
   expect(await one("SELECT status FROM products WHERE id=$1", [id])).toEqual({ status: "withdrawn" });
   expect(await one("SELECT count(*)::int n FROM cart WHERE product_id=$1", [id])).toEqual({ n: 0 });
   await expect(deleteProduct(superadmin, await product("del-2", "own", 5, "sold"))).rejects.toThrow("vendida");
+});
+
+const fields: PieceFields = {
+  name: "Bolsa do brechó", brand: "Marca", category: "Bolsas", item: "Bolsas de ombro", gender: "Feminino", age_group: "Adulto", size: "Único", color: "Preta",
+  material: "Couro", condition: "Excelente", description: "Bolsa comprada pelo brechó", details: {},
+};
+const photo = [{ mime: "image/webp", data: Buffer.from("foto") }];
+
+it("peça do brechó: só a equipe cadastra, vai direto para a loja e a venda não gera comissão nem repasse", async () => {
+  const client = await one<User>("INSERT INTO users(email,name,password,role) VALUES('client-house@example.test','C','hash','cliente') RETURNING id,email,name,role");
+  await expect(createPiece(client, fields, photo, { price: 50000, cost: 0 })).rejects.toThrow("permissão");
+  await expect(createPiece(admin, fields, photo, { price: 0, cost: 0 })).rejects.toThrow("preço");
+  const id = await createPiece(admin, fields, photo, { price: 50000, cost: 40000 });
+  expect(await one("SELECT mode,commission_bps,owner_id,agreement_id,price,floor,cost,status FROM products WHERE submission_id=$1", [id]))
+    .toEqual({ mode: "own", commission_bps: 0, owner_id: null, agreement_id: null, price: 50000, floor: 40000, cost: 40000, status: "available" });
+  const { id: productId } = await one<{ id: string }>("UPDATE products SET free_shipping=true WHERE submission_id=$1 RETURNING id", [id]);
+  await rows("INSERT INTO cart(user_id,product_id) VALUES($1,$2)", [client.id, productId]);
+  const order = await reserve(client, { postal: "01310100" }, false);
+  await confirmPayment(order, "house-event", 50000, client.id);
+  expect(await one("SELECT status FROM products WHERE id=$1", [productId])).toEqual({ status: "sold" });
+  expect(await one("SELECT count(*)::int n FROM commission_notices WHERE reference LIKE $1", [order + "%"])).toEqual({ n: 0 });
+  expect(await one("SELECT count(*)::int n FROM payouts WHERE order_id=$1", [order])).toEqual({ n: 0 });
+});
+
+it("o banco continua recusando peça de cliente publicada sem contrato", async () => {
+  const id = await createPiece(admin, fields, photo);
+  expect(await one("SELECT status,house FROM submissions WHERE id=$1", [id])).toEqual({ status: "SUBMITTED", house: false });
+  await rows("UPDATE submissions SET received_at=now(),status='PUBLISHED' WHERE id=$1", [id]);
+  const insert = (owner: string | null) => rows(`INSERT INTO products(slug,sku,submission_id,owner_id,name,brand,category,size,condition,description,image,initial_price,price,floor,mode,commission_bps,curve,status)
+    SELECT 'x','x',$1,$2,'x','x','x','x','x','x','/api/fotos/'||f.id::text,100,100,100,'own',0,'[]','available' FROM photos f WHERE f.submission_id=$1`, [id, owner]);
+  await expect(insert(null)).rejects.toThrow("peça do brechó");
+});
+
+it("o SQL embutido é igual ao da migração", async () => {
+  expect(HOUSE_PIECES_SQL).toBe(await readFile("supabase/migrations/020_house_pieces.sql", "utf8"));
 });

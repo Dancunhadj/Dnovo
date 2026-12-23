@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ageGroups, conditions, genders } from "../domain/rules";
+import { ageGroups, conditions, genders, pieceOrigins } from "../domain/rules";
 import type { Catalog } from "../lib/catalog";
 import { clothingSizes, shoeSizes } from "../domain/customer";
 import { Upload } from "./upload";
@@ -8,9 +8,9 @@ import { Upload } from "./upload";
 type Step = { id: string; title: string; hint?: string; optional?: boolean; render: () => ReactNode };
 
 const summaryLabels: [string, string][] = [
-  ["name", "Nome"], ["gender", "Gênero"], ["age_group", "Faixa"], ["category", "Categoria"], ["item", "Item"],
+  ["origin", "Origem"], ["name", "Nome"], ["gender", "Gênero"], ["age_group", "Faixa"], ["category", "Categoria"], ["item", "Item"],
   ["brand", "Marca"], ["size", "Tamanho"], ["color", "Cor"], ["material", "Material"], ["condition", "Conservação"],
-  ["usage", "Tempo de uso"], ["documents", "Etiquetas e documentos"], ["description", "Descrição"], ["defects", "Defeitos"],
+  ["usage", "Tempo de uso"], ["documents", "Etiquetas e documentos"], ["description", "Descrição"], ["defects", "Defeitos"], ["price", "Preço de venda (R$)"], ["cost", "Custo (R$)"],
 ];
 
 function Choices({ name, options, value, onPick }: { name: string; options: readonly string[]; value?: string; onPick?: (v: string) => void }) {
@@ -26,16 +26,22 @@ function Choices({ name, options, value, onPick }: { name: string; options: read
   );
 }
 
-/** Cadastro de peça em etapas: uma pergunta por tela, com revisão no final. Todos os campos ficam no mesmo formulário. */
-export function PieceWizard({ action, catalog }: { action: (form: FormData) => Promise<{ error: string } | void>; catalog: Catalog }) {
+/**
+ * Cadastro de peça em etapas: uma pergunta por tela, com revisão no final. Todos os campos ficam no mesmo formulário.
+ * A equipe (staff) escolhe a origem: peça do brechó pede o preço e vai direto para a loja, sem proposta nem comissão.
+ */
+export function PieceWizard({ action, catalog, staff = false, startHouse = false }: { staff?: boolean; startHouse?: boolean; action: (form: FormData) => Promise<{ error: string } | void>; catalog: Catalog }) {
   const form = useRef<HTMLFormElement>(null);
   const [index, setIndex] = useState(0);
   const [category, setCategory] = useState<string>("");
+  const [origin, setOrigin] = useState<string>(startHouse ? pieceOrigins[0] : "");
+  const house = staff && origin === pieceOrigins[0];
   const [summary, setSummary] = useState<[string, string, number][]>([]);
   const items = catalog.items[category] ?? [];
   const sizes = category === "Calçados" ? shoeSizes : category === "Roupas" ? clothingSizes : [];
 
-  const steps: Step[] = [
+  const allSteps: (Step | false)[] = [
+    staff && { id: "origin", title: "De quem é a peça?", hint: "Peça do brechó vai direto para a loja, sem proposta e sem comissão.", render: () => <Choices name="origin" options={pieceOrigins} value={origin} onPick={setOrigin} /> },
     { id: "name", title: "Qual é o nome da peça?", hint: "Ex.: Blazer de linho cru, Bolsa Speedy 30.", render: () => <input name="name" aria-label="Nome da peça" required minLength={2} autoComplete="off" /> },
     { id: "gender", title: "Para qual gênero?", render: () => <Choices name="gender" options={genders} /> },
     { id: "age_group", title: "É adulto ou infantil?", render: () => <Choices name="age_group" options={ageGroups} /> },
@@ -46,12 +52,14 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => P
     { id: "color", title: "Qual a cor predominante?", render: () => <input name="color" aria-label="Cor" required autoComplete="off" /> },
     { id: "material", title: "De que material ela é feita?", hint: "Ex.: couro, linho, seda. Se não souber, escreva “Não sei”.", render: () => <input name="material" aria-label="Material" required autoComplete="off" /> },
     { id: "condition", title: "Como está a conservação?", render: () => <Choices name="condition" options={conditions} /> },
-    { id: "usage", title: "Há quanto tempo você usa?", optional: true, hint: "Ex.: usei 3 vezes, comprei em 2022.", render: () => <input name="usage" aria-label="Tempo de uso" autoComplete="off" /> },
+    !house && { id: "usage", title: "Há quanto tempo você usa?", optional: true, hint: "Ex.: usei 3 vezes, comprei em 2022.", render: () => <input name="usage" aria-label="Tempo de uso" autoComplete="off" /> },
     { id: "documents", title: "Tem etiquetas, embalagem ou nota?", optional: true, hint: "Conte o que acompanha a peça: dust bag, caixa, certificado, nota fiscal.", render: () => <input name="documents" aria-label="Etiquetas, embalagem e documentos" autoComplete="off" /> },
-    { id: "description", title: "Descreva a peça", hint: "Modelagem, caimento, detalhes que valorizam. Quanto mais completo, melhor a proposta.", render: () => <textarea name="description" aria-label="Descrição" required minLength={4} /> },
-    { id: "defects", title: "Algum defeito ou sinal de uso?", optional: true, hint: "Ser transparente agiliza a avaliação.", render: () => <textarea name="defects" aria-label="Defeitos ou sinais de uso" /> },
+    { id: "description", title: "Descreva a peça", hint: "Modelagem, caimento, detalhes que valorizam. " + (house ? "É o texto que aparece na loja." : "Quanto mais completo, melhor a proposta."), render: () => <textarea name="description" aria-label="Descrição" required minLength={4} /> },
+    { id: "defects", title: "Algum defeito ou sinal de uso?", optional: true, hint: house ? "Fica só no registro interno." : "Ser transparente agiliza a avaliação.", render: () => <textarea name="defects" aria-label="Defeitos ou sinais de uso" /> },
     { id: "photos", title: "Agora, as fotos", hint: "Envie no mínimo 3 fotos: frente, costas e etiqueta. Luz natural ajuda muito.", render: () => <Upload /> },
-    { id: "review", title: "Confira antes de enviar", render: () => (
+    house && { id: "price", title: "Por quanto vai ser vendida?", hint: "Preço que aparece na loja, em reais.", render: () => <input name="price" aria-label="Preço de venda (R$)" required inputMode="decimal" pattern="[0-9.]*[1-9][0-9.]*(,[0-9]{1,2})?|[0-9.]+,([1-9][0-9]?|0[1-9])" title="Ex.: 350,00" placeholder="350,00" autoComplete="off" /> },
+    house && { id: "cost", title: "Quanto o brechó pagou por ela?", optional: true, hint: "Só a equipe vê. Ajuda a não liquidar abaixo do custo.", render: () => <input name="cost" aria-label="Custo (R$)" inputMode="decimal" pattern="[0-9.]+(,[0-9]{1,2})?" title="Ex.: 120,00" placeholder="120,00" autoComplete="off" /> },
+    { id: "review", title: house ? "Confira antes de publicar" : "Confira antes de enviar", render: () => (
       <dl className="wizard-review">
         {summary.map(([label, value, step]) => (
           <div key={label}><dt>{label}</dt><dd>{value || <span className="muted">Não informado</span>}</dd><button type="button" className="text-link" onClick={() => setIndex(step)}>Editar</button></div>
@@ -59,6 +67,7 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => P
       </dl>
     ) },
   ];
+  const steps = allSteps.filter((step): step is Step => Boolean(step));
   const last = steps.length - 1;
   const [sending, startSending] = useTransition();
   const [error, setError] = useState("");
@@ -89,7 +98,7 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => P
     if (index >= last || !validStep(index)) return;
     if (index + 1 === last && form.current) {
       const data = new FormData(form.current);
-      setSummary(summaryLabels.map(([key, label]) => [label, String(data.get(key) ?? "").trim(), steps.findIndex((s) => s.id === key)]));
+      setSummary(summaryLabels.filter(([key]) => steps.some((s) => s.id === key)).map(([key, label]) => [label, String(data.get(key) ?? "").trim(), steps.findIndex((s) => s.id === key)]));
     }
     setIndex(index + 1);
   };
@@ -125,7 +134,7 @@ export function PieceWizard({ action, catalog }: { action: (form: FormData) => P
         {index > 0 ? <button type="button" className="button" onClick={() => setIndex(index - 1)}>Voltar</button> : <span />}
         {index < last
           ? <button key="next" type="button" className="button primary" onClick={goNext}>{current.optional ? "Próximo (pode pular)" : "Próximo"}</button>
-          : <button key="submit" type="submit" className="button primary" disabled={sending} aria-busy={sending}>{sending ? "Enviando..." : "Enviar para avaliação"}</button>}
+          : <button key="submit" type="submit" className="button primary" disabled={sending} aria-busy={sending}>{sending ? "Enviando..." : house ? "Publicar na loja" : "Enviar para avaliação"}</button>}
       </div>
       {index < last && <p className="wizard-tip muted">Dica: aperte Enter para avançar.</p>}
     </form>

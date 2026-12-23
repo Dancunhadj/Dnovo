@@ -15,7 +15,7 @@ import {
 import { notifySubmissionStatus } from "./mailer";
 import { noticeNegotiation } from "./commissions";
 
-export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; item:string; gender:string; age_group:string; tracking:string; inbound_id:string|null; received_at:string};
+export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; item:string; gender:string; age_group:string; tracking:string; inbound_id:string|null; received_at:string; house?:boolean};
 export type Proposal = {id:string; version:number; resale:number; floor:number; direct:number; commission_bps:number; bonus_bps:number; curve:number[]; expires_at:string; expired:boolean; note:string; terms_version:string};
 export type Inspection = {id:string; submission_id:string; operator_id:string; result:string; notes:string; suggested_resale:number|null; created_at:string};
 export type Commercial = {
@@ -108,6 +108,33 @@ export async function dispatchBatch(user:User,ids:string[],tracking:string,carri
     });
   }
   return outcome.batchId;
+}
+export type PieceFields = {name:string;category:string;item:string;gender:string;age_group:string;brand:string;size:string;color:string;material:string;condition:string;description:string;details:Record<string,string>};
+/** Cadastra a peça com as fotos. Com `house`, é do próprio brechó: só a equipe pode, vai direto para a loja e não gera contrato nem comissão. */
+export async function createPiece(user:User,fields:PieceFields,images:{mime:string;data:Buffer}[],house?:{price:number;cost:number}) {
+  if(house) {
+    if(user.role==="cliente") throw new Error("Você não tem permissão para esta ação.");
+    if(!Number.isInteger(house.price)||house.price<=0||house.price>100000000) throw new Error("Informe o preço de venda da peça.");
+    if(!Number.isInteger(house.cost)||house.cost<0||house.cost>100000000) throw new Error("Informe um custo válido.");
+    if(!images.length) throw new Error("Envie as fotos da peça.");
+  }
+  return (await database()).transaction(async tx=>{
+    const item=await one<{id:string}>(`INSERT INTO submissions(owner_id,name,category,brand,size,color,material,condition,description,details,item,gender,age_group)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[user.id,fields.name,fields.category,fields.brand,fields.size,fields.color,fields.material,fields.condition,fields.description,JSON.stringify(fields.details),fields.item,fields.gender,fields.age_group],tx);
+    const photos:string[]=[];
+    for(const [index,image] of images.entries()) photos.push((await one<{id:string}>("INSERT INTO photos(submission_id,mime,data,position) VALUES($1,$2,$3,$4) RETURNING id",[item.id,image.mime,image.data,index],tx)).id);
+    await audit(tx,user.id,"submission",item.id,"submitted");
+    if(house) {
+      const config=await commercial(tx);
+      const floor=Math.min(house.price,Math.max(1,share(house.price,config.floorBps),house.cost));
+      await rows("UPDATE submissions SET house=true,status='PUBLISHED',received_at=now() WHERE id=$1",[item.id],tx);
+      await rows(`INSERT INTO products(slug,sku,submission_id,name,brand,category,size,color,material,condition,description,image,initial_price,price,floor,cost,mode,commission_bps,curve,status,item,gender,age_group)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15,'own',0,$16,'available',$17,$18,$19)`,
+        [item.id,"DN-"+randomUUID().toUpperCase(),item.id,fields.name,fields.brand,fields.category,fields.size,fields.color,fields.material,fields.condition,fields.description,"/api/fotos/"+photos[0],house.price,floor,house.cost,JSON.stringify(config.ownCurve),fields.item,fields.gender,fields.age_group],tx);
+      await audit(tx,user.id,"submission",item.id,"publish",{house:true,price:house.price,cost:house.cost});
+    }
+    return item.id;
+  });
 }
 const permissions:Record<string,string> = {propose:"review",receive:"receive",inspect:"inspect",publish:"publish",return:"receive"};
 export async function advance(user:User,id:string,action:string,data:Record<string,string>,images:{mime:string;data:Buffer}[]=[]) {
