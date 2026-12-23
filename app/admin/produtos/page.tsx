@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { currentUser, permitted } from "../../../lib/auth";
 import { rows } from "../../../lib/db";
 import { getCatalog } from "../../../lib/catalog";
-import { releaseExpiredReservations } from "../../../lib/shop";
+import { PRODUCT_STATUS_SQL, releaseExpiredReservations } from "../../../lib/shop";
 import { Empty, Notice, PageTitle, TextLink } from "../../ui";
 import type { TableProduct } from "./product-row";
 import { ProductTable } from "./product-table";
@@ -27,7 +27,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   await releaseExpiredReservations();
   const [items, counts] = await Promise.all([
     rows<TableProduct>(
-      `SELECT p.id,p.slug,p.sku,p.name,p.brand,p.category,p.item,p.gender,p.age_group,p.size,p.color,p.material,p.condition,p.description,p.price,p.floor,p.mode,p.status,p.featured,p.free_shipping,p.image,u.name owner_name,u.email owner_email
+      `SELECT p.id,p.slug,p.sku,p.name,p.brand,p.category,p.item,p.gender,p.age_group,p.size,p.color,p.material,p.condition,p.description,p.price,p.floor,p.mode,${PRODUCT_STATUS_SQL} status,p.featured,p.free_shipping,p.image,u.name owner_name,u.email owner_email
        FROM products p LEFT JOIN users u ON u.id=p.owner_id
        WHERE ($5 OR NOT p.demo) AND ($1='' OR p.name ILIKE $4 OR p.brand ILIKE $4 OR p.sku ILIKE $4 OR p.item ILIKE $4 OR u.name ILIKE $4)
          AND ($2='' OR p.category=$2) AND ($3='all' OR p.status=$3)

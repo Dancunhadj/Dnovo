@@ -6,7 +6,7 @@ import type { User } from "../../lib/auth";
 import { database, one, rows } from "../../lib/db";
 import { HOUSE_PIECES_SQL } from "../../lib/house-sql";
 import { createPiece, type PieceFields } from "../../lib/workflow";
-import { confirmPayment, deleteProduct, reprice, reserve, updateProduct, type ProductEdit } from "../../lib/shop";
+import { confirmPayment, deleteProduct, OWNER_STATUS_SQL, PRODUCT_STATUS_SQL, STAFF_STATUS_SQL, reprice, reserve, updateProduct, type ProductEdit } from "../../lib/shop";
 
 let directory: string;
 let superadmin: User;
@@ -77,6 +77,10 @@ it("exclui a peça do site, mas não peça vendida", async () => {
   await deleteProduct(realAdmin, id);
   expect(await one("SELECT status FROM products WHERE id=$1", [id])).toEqual({ status: "withdrawn" });
   expect(await one("SELECT count(*)::int n FROM cart WHERE product_id=$1", [id])).toEqual({ n: 0 });
+  const shown = (pid: string) => one(`SELECT ${PRODUCT_STATUS_SQL} status FROM products p WHERE p.id=$1`, [pid]);
+  expect(await shown(id)).toEqual({ status: "deleted" });
+  // Devolução/reembolso também tira da loja, mas continua "Retirada".
+  expect(await shown(await product("ret-1", "own", 5, "withdrawn"))).toEqual({ status: "withdrawn" });
   await expect(deleteProduct(superadmin, await product("del-2", "own", 5, "sold"))).rejects.toThrow("vendida");
 });
 
@@ -113,4 +117,12 @@ it("o banco continua recusando peça de cliente publicada sem contrato", async (
 
 it("o SQL embutido é igual ao da migração", async () => {
   expect(HOUSE_PIECES_SQL).toBe(await readFile("supabase/migrations/020_house_pieces.sql", "utf8"));
+});
+
+it("peça cadastrada mostra Excluída para a dona e a equipe só quando o anúncio foi excluído", async () => {
+  const shown = (sql: string, sid: string) => one(`SELECT ${sql} status FROM submissions s WHERE s.id=$1`, [sid]);
+  const sid = await createPiece(realAdmin, fields, photo, { price: 50000, cost: 0 });
+  for (const sql of [OWNER_STATUS_SQL, STAFF_STATUS_SQL]) expect(await shown(sql, sid)).toEqual({ status: "PUBLISHED" });
+  await deleteProduct(realAdmin, (await one<{ id: string }>("SELECT id FROM products WHERE submission_id=$1", [sid])).id);
+  for (const sql of [OWNER_STATUS_SQL, STAFF_STATUS_SQL]) expect(await shown(sql, sid)).toEqual({ status: "deleted" });
 });

@@ -201,6 +201,8 @@ test("super admin edita peça e catálogo filtra por gênero e item",async({page
  await page.getByLabel("Confirmo que quero excluir esta peça").check();
  await page.getByRole("button",{name:"Excluir peça"}).click();
  await expect(page.getByText("excluída do site")).toBeVisible();
+ await page.goto("/admin/produtos?q=Trench+coat+editado");
+ await expect(page.locator(".cell-status")).toHaveText("Excluída");
  await page.goto("/comprar?q=Trench+coat+editado");
  await expect(page.getByText("Nenhuma peça corresponde aos filtros.")).toBeVisible();
  const admin=await (await browser.newContext()).newPage();

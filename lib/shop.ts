@@ -135,11 +135,18 @@ type Snapshot = {
 };
 
 /**
+ * Situação do anúncio (alias p). Excluir, devolver e reembolsar deixam a peça em 'withdrawn';
+ * só a exclusão registra 'deleted' na auditoria, e ela aparece como "Excluída".
+ */
+export const PRODUCT_STATUS_SQL = `CASE WHEN p.status='withdrawn' AND EXISTS(SELECT 1 FROM audit a WHERE a.entity_id=p.id AND a.entity='product' AND a.action='deleted') THEN 'deleted' ELSE p.status END`;
+/** Situação da peça cadastrada para a dona (alias s): a etapa, ou "Excluída" se o anúncio foi excluído. */
+export const OWNER_STATUS_SQL = `CASE WHEN s.status='PUBLISHED' AND EXISTS(SELECT 1 FROM products p WHERE p.submission_id=s.id AND ${PRODUCT_STATUS_SQL}='deleted') THEN 'deleted' ELSE s.status END`;
+/**
  * Situação da peça para a equipe (envio `s`): depois de publicada, vale a do anúncio.
  * Reservada quer dizer que há um pedido aguardando pagamento; se ele vencer, volta a "Publicada".
  */
 export const STAFF_STATUS_SQL = `COALESCE((SELECT CASE p.status WHEN 'reserved' THEN 'pending' ELSE 'sold' END FROM products p
-  WHERE p.submission_id=s.id AND s.status='PUBLISHED' AND p.status IN ('reserved','sold') LIMIT 1),s.status)`;
+  WHERE p.submission_id=s.id AND s.status='PUBLISHED' AND p.status IN ('reserved','sold') LIMIT 1),${OWNER_STATUS_SQL})`;
 /**
  * Uma peça vendida sai da loja: só a compradora, a dona da peça (consignação) e a equipe
  * continuam vendo o anúncio (por exemplo, pelos links do pedido ou da peça cadastrada).
