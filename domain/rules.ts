@@ -11,6 +11,8 @@ export const catalogItems: Record<(typeof categories)[number], readonly string[]
 export function isCatalogItem(category: string, item: string) {
   return (catalogItems as Record<string, readonly string[]>)[category]?.includes(item) ?? false;
 }
+/** Origem escolhida pela equipe no cadastro. A primeira é do próprio brechó: vai direto para a loja, sem comissão. */
+export const pieceOrigins = ["Do brechó (sem comissão)", "Minha (passa por avaliação)"] as const;
 export const conditions = ["Novo com etiqueta","Novo sem etiqueta","Excelente","Muito bom","Bom"] as const;
 export const options = {
   direct_cash: "OPÇÃO A — Compra direta em dinheiro",

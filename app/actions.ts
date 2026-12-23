@@ -4,9 +4,9 @@ import { z } from "zod";
 import { processUploadedPhotos } from "../lib/images";
 import { completePasswordReset, createPasswordReset, currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
 import { database, one, rows } from "../lib/db";
-import { advance, audit, balances, commercial, dispatchBatch, transfer } from "../lib/workflow";
+import { advance, audit, balances, commercial, createPiece, dispatchBatch, transfer } from "../lib/workflow";
 import { addToCart, confirmPayment, fulfill, initiateMercadoPagoCheckout, deleteProduct, reprice, reserve, updateProduct, type Order } from "../lib/shop";
-import { ageGroups, conditions, genders, share } from "../domain/rules";
+import { ageGroups, conditions, genders, pieceOrigins, share } from "../domain/rules";
 import { addCategory, addItem, isCatalogPair, removeCategory, removeItem, renameCategory, renameItem } from "../lib/catalog";
 import { sendMail, testSmtp } from "../lib/mailer";
 import { parseProfile, ProfileError } from "../domain/customer";
@@ -119,8 +119,10 @@ export async function resetPassword(form: FormData) {
 
 export async function submitPiece(form:FormData):Promise<{error:string}|void> {
   let id:string;
+  const house=form.get("origin")===pieceOrigins[0];
   try {
     const actor=await user();
+    if(house&&actor.role==="cliente") throw new Error("Você não tem permissão para esta ação.");
     const fields=z.object({name:text(2),category:text(1,60),item:text(1,100),gender:z.enum(genders),age_group:z.enum(ageGroups),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
     if(!(await isCatalogPair(fields.category,fields.item))) throw new Error("Escolha um item da categoria selecionada.");
     const photo=(key:string)=>form.getAll(key).filter((p):p is File=>p instanceof File&&p.size>0);
@@ -129,19 +131,15 @@ export async function submitPiece(form:FormData):Promise<{error:string}|void> {
     const extras=photo("photos_extra");
     if(extras.length>3) throw new Error("Envie no máximo 3 fotos extras (6 no total).");
     const buffers=await processUploadedPhotos([...main.flat(),...extras],{min:3,max:6});
-    id=await (await database()).transaction(async tx=>{
-      const item=await one<{id:string}>(`INSERT INTO submissions(owner_id,name,category,brand,size,color,material,condition,description,details,item,gender,age_group)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[actor.id,fields.name,fields.category,fields.brand,fields.size,fields.color,fields.material,fields.condition,fields.description,JSON.stringify(Object.fromEntries(["usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)]))),fields.item,fields.gender,fields.age_group],tx);
-      for(const [index,image] of buffers.entries()) await rows("INSERT INTO photos(submission_id,mime,data,position) VALUES($1,$2,$3,$4)",[item.id,image.mime,image.data,index],tx);
-      await audit(tx,actor.id,"submission",item.id,"submitted");
-      return item.id;
-    });
+    const details=Object.fromEntries(["usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)]));
+    id=await createPiece(actor,{...fields,details},buffers,house?{price:parseBrlToCents(form.get("price")),cost:parseBrlToCents(form.get("cost"))}:undefined);
     void sendMail({
       to: "site@dnovo.com.br",
       subject: `Nova peça cadastrada: ${fields.name}`,
       text: `Peça "${fields.name}" (${fields.category}, ${fields.brand}) cadastrada por ${actor.name} (${actor.email}).`,
     });
   } catch(error) { return { error: fail(error) }; }
+  if(house) result("/pecas/"+id,"ok","Peça do brechó publicada na loja, sem comissão.");
   redirect("/pecas/"+id);
 }
 export async function pieceAction(form:FormData) {

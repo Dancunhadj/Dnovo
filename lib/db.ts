@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { HOUSE_PIECES_MYSQL, HOUSE_PIECES_SQL } from "./house-sql";
 import { openDatabase, setup, type Database, type Queryable } from "./database.mjs";
 
 const cache = globalThis as typeof globalThis & { dnovoDatabase?: Promise<Database> };
@@ -9,6 +10,7 @@ export function database() {
     if (!process.env.DATABASE_URL && !process.env.MYSQL_HOST && !process.env.MYSQL_URL) await setup(db);
     else {
       await ensureCatalogColumns(db);
+      await ensureHousePieces(db);
       if (process.env.DNOVO_DEMO !== "1") await removeDemoProducts(db);
     }
     return db;
@@ -90,6 +92,18 @@ async function ensureCatalogColumns(db: Database) {
     }
   } catch (error) {
     console.error("[dnovo:db] Não foi possível garantir as colunas do catálogo.", error);
+  }
+}
+/** Garante a origem "do brechó" nas peças. Só roda uma vez: a coluna é criada junto com as demais regras. */
+async function ensureHousePieces(db: Database) {
+  try {
+    const isMysql = Boolean(process.env.MYSQL_HOST || process.env.MYSQL_URL);
+    const found = await db.query<{ n: number }>(`SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=${isMysql ? "DATABASE()" : "current_schema()"} AND table_name='submissions' AND column_name='house'`);
+    if (Number(found.rows[0]?.n) > 0) return;
+    const sql = isMysql ? HOUSE_PIECES_MYSQL : HOUSE_PIECES_SQL;
+    await db.transaction(async (tx) => { await tx.query(sql); });
+  } catch (error) {
+    console.error("[dnovo:db] Não foi possível preparar as peças do brechó.", error);
   }
 }
 /**

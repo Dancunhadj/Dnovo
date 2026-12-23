@@ -13,6 +13,8 @@ const percent = (bps: number) => (bps / 100).toLocaleString("pt-BR", { maximumFr
 
 /** Uma notificação por peça vendida, criada quando o pagamento do pedido é confirmado. */
 export async function noticeSale(tx: Queryable, orderId: string, item: { product_id: string; price: number; mode: string; commission_bps: number; agreement_id?: string | null }) {
+  // Peça do próprio brechó: não há comissão a pagar.
+  if (item.mode === "own" && item.commission_bps === 0) return;
   const info = await one<{ name: string; brand: string; author_id: string | null; owner_name: string | null }>(
     `SELECT p.name,p.brand,pr.author_id,o.name owner_name FROM products p
       LEFT JOIN agreements a ON a.id=p.agreement_id LEFT JOIN proposals pr ON pr.id=a.proposal_id LEFT JOIN users o ON o.id=p.owner_id
