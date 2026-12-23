@@ -1,7 +1,8 @@
 /** Medidas opcionais da peça, perguntadas juntas logo depois do tamanho. Ficam em submissions.details. */
 export const measures = [
-  { key: "measure_fits", label: "Número que a peça veste", short: "Veste", unit: "", placeholder: "Ex.: 38 ou 38/40" },
+  { key: "measure_fits", label: "Número que a peça veste", short: "Veste", unit: "", placeholder: "Ex.: 38/40" },
   { key: "measure_shoulder", label: "Ombro (cm)", short: "Ombro", unit: " cm", placeholder: "Ex.: 40" },
+  { key: "measure_bust", label: "Busto (cm)", short: "Busto", unit: " cm", placeholder: "Ex.: 88" },
   { key: "measure_waist", label: "Cintura (cm)", short: "Cintura", unit: " cm", placeholder: "Ex.: 72" },
   { key: "measure_hip", label: "Quadril (cm)", short: "Quadril", unit: " cm", placeholder: "Ex.: 98" },
   { key: "measure_length", label: "Comprimento (cm)", short: "Comprimento", unit: " cm", placeholder: "Ex.: 65,5" },

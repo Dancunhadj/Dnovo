@@ -2575,7 +2575,6 @@ label.check input { width: auto; margin-top: 3px; }
 .wizard-field > input { font-size: 1.15rem; min-height: 56px; }
 .wizard-field textarea { min-height: 160px; }
 .wizard-measures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: end; }
-.wizard-measures label:first-child { grid-column: 1 / -1; }
 .wizard-measures input { min-height: 52px; }
 .wizard-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .wizard-choice { position: relative; cursor: pointer; }
