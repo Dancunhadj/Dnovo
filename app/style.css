@@ -2433,6 +2433,20 @@ body.menu-open {
   padding: 6px 18px 6px 6px;
 }
 
+/* Marcas no acervo: só o logo; marca sem logo mostra só o nome */
+.brand-pill-logo {
+  padding: 6px;
+}
+
+.brand-pill-logo .brand-logo {
+  border: 0;
+}
+
+.brand-pill-name {
+  min-height: 70px;
+  padding: 6px 22px;
+}
+
 .brand-logo {
   flex: none;
   display: inline-grid;
