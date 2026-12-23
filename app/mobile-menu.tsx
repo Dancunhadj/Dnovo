@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useState } from "react";
-import { ArrowUpRight, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 
 type Item = { href: string; label: string };
 
@@ -59,7 +59,7 @@ export function MobileMenu({ shop, more }: { shop: Item[]; more: Item[] }) {
             ))}
           </ul>
           <Link className="button button-gold mobile-menu-cta" href="/venda">
-            Venda suas peças <ArrowUpRight size={16} aria-hidden="true" />
+            Venda suas peças
           </Link>
           <p className="eyebrow">D Novo</p>
           <ul className="mobile-menu-secondary">

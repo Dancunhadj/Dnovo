@@ -24,7 +24,7 @@ export default async function AdminCategoriesPage({ searchParams }: { searchPara
   return (
     <div className="wrap page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle kicker="ADMINISTRAÇÃO" title="Categorias e subcategorias">
+      <PageTitle title="Categorias e subcategorias">
         <p>
           As categorias e subcategorias aparecem no cadastro de peças, na tabela de peças e nos filtros da loja. Ao renomear, as peças
           já cadastradas acompanham o novo nome. Só dá para excluir o que não tem peças.

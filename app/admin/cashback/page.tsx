@@ -49,7 +49,7 @@ export default async function AdminCashbackPage({
   return (
     <div className="wrap page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle kicker="PROMOÇÕES" title="Promoções de cashback">
+      <PageTitle title="Promoções de cashback">
         <p>
           Crie regras prévias de cashback (ex.: comprou R$ 100,00, ganhou 15% de cashback) e escolha quais peças do catálogo participam. O cashback aprovado é creditado em DNovoCoin na carteira do comprador.
         </p>

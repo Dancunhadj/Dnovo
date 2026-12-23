@@ -37,7 +37,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
   return (
     <div className="wrap page">
       <TextLink href="/admin/produtos">Todos os produtos</TextLink>
-      <PageTitle kicker={item.sku} title={"Editar: " + item.name}>
+      <PageTitle title={"Editar: " + item.name}>
         <p>
           <Status value={item.status} /> {item.mode === "consigned" ? "Peça consignada" : "Estoque próprio"} ·{" "}
           <Link href={"/produto/" + item.slug}>Ver na loja</Link>

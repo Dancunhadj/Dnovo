@@ -23,7 +23,7 @@ export default async function AdminCommissions({ searchParams }: { searchParams:
   return (
     <div className="wrap page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle kicker="FINANCEIRO" title="Comissões"><p>Cada venda e cada negociação finalizada gera uma notificação de pagamento de comissão. Marque como paga depois de acertar.</p></PageTitle>
+      <PageTitle title="Comissões"><p>Cada venda e cada negociação finalizada gera uma notificação de pagamento de comissão. Marque como paga depois de acertar.</p></PageTitle>
       <Notice query={query} />
       <div className="metrics"><div className="panel">Comissões a pagar<strong>{pending.count}</strong></div><div className="panel">Total pendente<strong>{brl(pending.total)}</strong></div></div>
       <nav className="inline commission-tabs" aria-label="Filtro">{tabs.map(([key, label]) => <Link key={key} className={"button" + (key === status ? " primary" : "")} href={"/admin/comissoes?status=" + key}>{label}</Link>)}</nav>
