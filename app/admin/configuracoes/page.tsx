@@ -29,7 +29,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   return (
     <div className="wrap page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle title="Configurações e DNovoCoin">
+      <PageTitle kicker="ADMINISTRAÇÃO" title="Configurações e DNovoCoin">
         <p>Gerencie a moeda da comunidade, o cálculo automático das propostas e os parâmetros operacionais.</p>
       </PageTitle>
       <Notice query={query} />

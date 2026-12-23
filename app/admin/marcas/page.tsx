@@ -30,7 +30,7 @@ export default async function AdminBrandsPage({ searchParams }: { searchParams: 
   return (
     <div className="wrap page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle title="Logos das marcas">
+      <PageTitle kicker="ADMINISTRAÇÃO" title="Logos das marcas">
         <p>
           Os logos aparecem na seleção de marcas da página inicial e na página Marcas. Envie o arquivo oficial ou use a sugestão
           buscada no site da marca. Sem logo, exibimos um monograma com as iniciais.

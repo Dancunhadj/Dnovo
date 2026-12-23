@@ -35,7 +35,7 @@ export default async function OrderPage({params,searchParams}:{params:Promise<{i
   const rawAddress=(order as {address?:unknown}).address;
   const address=(typeof rawAddress==="string"?(()=>{try{return JSON.parse(rawAddress);}catch{return null;}})():rawAddress) as {shipping?:{name?:string;prazo?:string}}|null;
   const shippingInfo=address?.shipping;
-  return <div className="wrap page"><TextLink href={owner?"/conta":"/admin"}>{owner?"Minha conta":"Painel administrativo"}</TextLink><PageTitle title={"Pedido #"+id.slice(0,8)}><p>Criado em {date(order.created_at)}</p></PageTitle><Notice query={query}/>
+  return <div className="wrap page"><TextLink href={owner?"/conta":"/admin"}>{owner?"Minha conta":"Painel administrativo"}</TextLink><PageTitle kicker="PEDIDOS" title={"Pedido #"+id.slice(0,8)}><p>Criado em {date(order.created_at)}</p></PageTitle><Notice query={query}/>
     <div className="split"><section className="panel"><Status value={order.status}/>{order.tracking&&<p>Rastreamento: {order.tracking}</p>}
       {items.map(item=><div className="row" key={item.slug}><Link href={"/produto/"+item.slug}>{item.name}</Link><strong>{brl(item.price)}</strong></div>)}
       <div className="row"><span>Frete{shippingInfo?.name?` · ${shippingInfo.name}${shippingInfo.prazo?` (${shippingInfo.prazo})`:""}`:""}</span><strong>{order.shipping===0?"Grátis":brl(order.shipping)}</strong></div>

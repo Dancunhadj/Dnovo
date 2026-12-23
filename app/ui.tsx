@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PieceImage } from "./ui-image";
-import { AlertCircle, CheckCircle2, Coins, Heart, PackageOpen } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Coins, Heart, PackageOpen } from "lucide-react";
 import { productAction } from "./actions";
 import { brl, DEFAULT_COIN_DISCOUNT_BPS, dnovoCoinFromPrice, statusNames } from "../domain/rules";
 import { formatBpsPercent } from "../lib/money";
@@ -35,9 +35,10 @@ export function Notice({ query }: { query: Record<string, string | undefined> })
   );
 }
 
-export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
+export function PageTitle({ kicker, title, children }: { kicker?: string; title: string; children?: ReactNode }) {
   return (
     <div className="page-title">
+      {kicker && <p className="eyebrow">{kicker}</p>}
       <h1>{title}</h1>
       {children}
     </div>
@@ -66,7 +67,7 @@ export function ProductCard({
   saved?: boolean;
   coinConfig?: { coinRateCents: number; coinDiscountBps: number };
 }) {
-  const badge = item.status === "available" ? null : statusNames[item.status] ?? item.status;
+  const badge = item.status === "available" ? item.condition : statusNames[item.status] ?? item.status;
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
   const coinDiscountBps = coinConfig?.coinDiscountBps ?? DEFAULT_COIN_DISCOUNT_BPS;
   return (
@@ -79,6 +80,9 @@ export function ProductCard({
               <PieceImage src={item.image_alt} name="" />
             </span>
           )}
+          <span className="product-quick" aria-hidden="true">
+            Ver detalhes
+          </span>
         </Link>
         {(badge || (item.cashback_bps && item.cashback_bps > 0)) && (
           <div className="product-badges">
@@ -88,7 +92,6 @@ export function ProductCard({
             ) : null}
           </div>
         )}
-        {item.size && <span className="product-size">Tam. {item.size}</span>}
         <form action={productAction} className="heart">
           <input type="hidden" name="id" value={item.id} />
           <input type="hidden" name="back" value={back} />
@@ -98,7 +101,10 @@ export function ProductCard({
         </form>
       </div>
       <Link className="product-info" href={"/produto/" + item.slug}>
-        <span className="product-brand">{item.brand}</span>
+        <div className="product-meta-top">
+          <span className="product-brand">{item.brand}</span>
+          <span className="product-size">Tam. {item.size}</span>
+        </div>
         <p>{item.name}</p>
         <small>{item.condition}</small>
         <div className="price">
@@ -125,6 +131,7 @@ export function TextLink({ href, children }: { href: string; children: ReactNode
   return (
     <Link className="text-link" href={href}>
       {children}
+      <ArrowRight size={15} aria-hidden="true" />
     </Link>
   );
 }
