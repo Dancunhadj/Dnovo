@@ -273,3 +273,23 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  await staff.getByRole("link",{name:"Ver na loja"}).click();
  await expect(specs).toContainText("Ombro41 cm"); await expect(specs).not.toContainText("Cintura");
 });
+test("foto da peça abre inteira em tela cheia, amplia e fecha",async({page})=>{
+ await page.goto("/produto/acervo-2");
+ const address=page.url();
+ const viewer=page.getByRole("dialog",{name:/^Fotos de/});
+ await expect(async()=>{
+  await page.getByRole("link",{name:"Abrir fotografia em tamanho maior"}).click();
+  await expect(viewer).toBeVisible({timeout:1000});
+ }).toPass();
+ await expect(viewer.locator("img")).toHaveCSS("object-fit","contain");
+ const width=async()=>(await viewer.locator("img").boundingBox())!.width;
+ const fitted=await width();
+ expect(fitted).toBe(page.viewportSize()!.width);
+ await viewer.getByRole("button",{name:"Ampliar foto"}).click();
+ expect(await width()).toBeGreaterThan(fitted*2);
+ await viewer.getByRole("button",{name:"Reduzir foto"}).click();
+ expect(await width()).toBe(fitted);
+ await viewer.getByRole("button",{name:"Fechar foto"}).click();
+ await expect(viewer).toBeHidden();
+ expect(page.url()).toBe(address);
+});
