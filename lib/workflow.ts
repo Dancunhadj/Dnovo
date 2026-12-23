@@ -15,7 +15,7 @@ import {
 import { notifySubmissionStatus } from "./mailer";
 import { noticeNegotiation } from "./commissions";
 
-export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; item:string; gender:string; age_group:string; tracking:string; inbound_id:string|null; received_at:string; house?:boolean};
+export type Submission = {id:string; owner_id:string; status:string; name:string; category:string; brand:string; size:string; color:string; material:string; condition:string; description:string; item:string; gender:string; age_group:string; tracking:string; inbound_id:string|null; received_at:string; house?:boolean; details?:Record<string,string>|null};
 export type Proposal = {id:string; version:number; resale:number; floor:number; direct:number; commission_bps:number; bonus_bps:number; curve:number[]; expires_at:string; expired:boolean; note:string; terms_version:string};
 export type Inspection = {id:string; submission_id:string; operator_id:string; result:string; notes:string; suggested_resale:number|null; created_at:string};
 export type Commercial = {

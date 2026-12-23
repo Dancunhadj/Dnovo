@@ -5,6 +5,7 @@ import { currentUser, permitted } from "../../../../lib/auth";
 import { one, rows } from "../../../../lib/db";
 import { getCatalog } from "../../../../lib/catalog";
 import { brl, conditions } from "../../../../domain/rules";
+import { MeasureFields } from "../../../measure-fields";
 import { CategoryFields } from "../../../category-fields";
 import { productDeleteAction, productEditAction } from "../../../actions";
 import { SubmitButton } from "../../../submit-button";
@@ -16,6 +17,7 @@ export const metadata = { title: "Editar peça", robots: { index: false, follow:
 type Item = {
   id: string; slug: string; sku: string; name: string; brand: string; category: string; item: string; gender: string; age_group: string; size: string; color: string; material: string;
   condition: string; description: string; image: string | null; price: number; initial_price: number; floor: number; mode: string; status: string; featured: boolean; free_shipping: boolean;
+  submission_id: string | null; details: Record<string, unknown> | null;
 };
 const reasons: Record<string, string> = { manual: "Edição manual", depreciation: "Curva de desconto", clearance: "Liquidação" };
 
@@ -26,7 +28,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!z.uuid().safeParse(id).success) notFound();
   const [item, history] = await Promise.all([
-    one<Item>("SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,image,price,initial_price,floor,mode,status,featured,free_shipping FROM products WHERE id=$1", [id]),
+    one<Item>("SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,image,price,initial_price,floor,mode,status,featured,free_shipping,submission_id,(SELECT s.details FROM submissions s WHERE s.id=products.submission_id) details FROM products WHERE id=$1", [id]),
     rows<{ prior: number; price: number; reason: string; created_at: string }>("SELECT prior,price,reason,created_at FROM price_history WHERE product_id=$1 ORDER BY created_at DESC LIMIT 10", [id]),
   ]);
   if (!item) notFound();
@@ -49,6 +51,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
           <label>Marca<input name="brand" defaultValue={item.brand} required maxLength={200} /></label>
           <CategoryFields catalog={await getCatalog()} category={item.category} item={item.item} gender={item.gender} ageGroup={item.age_group || "Adulto"} />
           <label>Tamanho<input name="size" defaultValue={item.size} required maxLength={40} /></label>
+          {item.submission_id && <MeasureFields values={item.details} />}
           <label>Cor<input name="color" defaultValue={item.color} maxLength={80} /></label>
           <label>Material<input name="material" defaultValue={item.material} maxLength={120} /></label>
           <label>Estado<select name="condition" defaultValue={item.condition}>{conditions.map((c) => <option key={c}>{c}</option>)}</select></label>

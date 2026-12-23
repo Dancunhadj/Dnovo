@@ -7,6 +7,7 @@ import { formatBpsPercent } from "../../../lib/money";
 import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, canViewSoldProduct, cartHold, releaseExpiredReservations, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
 import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
+import { listMeasures } from "../../../domain/measures";
 import { productAction } from "../../actions";
 import { Notice, ProductCard, Status } from "../../ui";
 import { ProductGallery } from "../../product-gallery";
@@ -36,7 +37,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
   if (item.status === "sold" && !(await canViewSoldProduct(viewer, item))) notFound();
   const batches = Math.min(50, Math.max(1, Math.floor(Number(query.lote) || 1)));
   const limit = batches * 12;
-  const [saved, related, photos, hold] = await Promise.all([
+  const [saved, related, photos, hold, submission] = await Promise.all([
     viewer ? one("SELECT 1 FROM favorites WHERE product_id=$1 AND user_id=$2", [item.id, viewer.id]) : null,
     rows<Product>(
       `${PRODUCT_SELECT} WHERE p.id<>$2 AND p.status='available' AND ${hideDemoSql()} AND ${NOT_IN_CART_HOLD_SQL} ORDER BY CASE WHEN p.category=$1 THEN 0 ELSE 1 END, p.published_at DESC, p.id LIMIT $3`,
@@ -44,6 +45,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
     ),
     item.demo ? [] : rows<{ id: string }>("SELECT id FROM photos WHERE submission_id=(SELECT submission_id FROM products WHERE id=$1) AND stage='submission' ORDER BY position", [item.id]),
     item.status === "available" ? cartHold(item.id) : null,
+    item.demo ? null : one<{ details: Record<string, unknown> | null }>("SELECT details FROM submissions WHERE id=(SELECT submission_id FROM products WHERE id=$1)", [item.id]),
   ]);
   const heldByOther = Boolean(hold && hold.user_id !== viewer?.id);
   const canBuy = item.status === "available" && !heldByOther;
@@ -104,6 +106,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               ["Gênero", item.gender],
               ["Faixa", item.age_group],
               ["Tamanho", item.size],
+              ...listMeasures(submission?.details),
               ["Cor", item.color],
               ["Material", item.material],
               ["Conservação", item.condition],

@@ -338,7 +338,7 @@ export async function reprice(actorId:string|null) {
 
 export type ProductEdit = {
   name: string; brand: string; category: string; item: string; gender: string; age_group: string; size: string; color: string; material: string;
-  condition: string; description: string; price: number; featured: boolean; free_shipping?: boolean;
+  condition: string; description: string; price: number; featured: boolean; free_shipping?: boolean; measures?: Record<string, string>;
 };
 /** Edição completa de uma peça pelo Super Admin. Registra histórico de preço e auditoria. */
 export async function updateProduct(actor: User, id: string, edit: ProductEdit) {
@@ -360,7 +360,12 @@ export async function updateProduct(actor: User, id: string, edit: ProductEdit) 
       [id, edit.name, edit.brand, edit.category, edit.size, edit.color, edit.material, edit.condition, edit.description, edit.featured, floor, edit.price, initial, edit.item, edit.gender, edit.age_group, edit.free_shipping ?? null], tx);
     if (priceChanged) await rows("INSERT INTO price_history(product_id,prior,price,reason) VALUES($1,$2,$3,'manual')", [id, item.price, edit.price], tx);
     const fields = ["name","brand","category","item","gender","age_group","size","color","material","condition","description","featured","free_shipping","price"] as const;
-    const changes = Object.fromEntries(fields.filter(f => edit[f] !== undefined && item[f] !== edit[f]).map(f => [f, { before: item[f], after: edit[f] }]));
+    const changes: Record<string, { before: unknown; after: unknown }> = Object.fromEntries(fields.filter(f => edit[f] !== undefined && item[f] !== edit[f]).map(f => [f, { before: item[f], after: edit[f] }]));
+    if (edit.measures && item.submission_id) {
+      const before = (await one<{ details: Record<string, string> | null }>("SELECT details FROM submissions WHERE id=$1 FOR UPDATE", [item.submission_id], tx))?.details ?? {};
+      for (const [key, after] of Object.entries(edit.measures)) if ((before[key] ?? "") !== after) changes[key] = { before: before[key] ?? "", after };
+      await rows("UPDATE submissions SET details=$2 WHERE id=$1", [item.submission_id, JSON.stringify({ ...before, ...edit.measures })], tx);
+    }
     await audit(tx, actor.id, "product", id, "edited", changes);
     return item.slug;
   });
