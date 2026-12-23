@@ -71,17 +71,19 @@ export function ShippingChoice({ options, error, loading }: { options: Option[] 
   );
 }
 
-/** Frete de quem vende: do CEP da pessoa até o D Novo, pago por ela. Com CEP completo, calcula sozinho. */
-export function SellerShippingCalculator({ initialCep = "", choosePieces = false }: { initialCep?: string; choosePieces?: boolean }) {
+/** Frete de quem vende: do CEP da pessoa até o D Novo, pago por ela. Com CEP completo, calcula sozinho. Com labelledBy, o título e o texto ficam na página. */
+export function SellerShippingCalculator({ initialCep = "", choosePieces = false, labelledBy }: { initialCep?: string; choosePieces?: boolean; labelledBy?: string }) {
   const [cep, setCep] = useState(maskCep(initialCep));
   const [pieces, setPieces] = useState(1);
   const { options, error, loading, run } = useQuote(pieces, true);
   const complete = cep.replace(/\D/g, "").length === 8;
   useEffect(() => { if (complete) run(cep); }, [cep, complete, run]);
   return (
-    <section className="shipping-calc seller-shipping" aria-labelledby="seller-shipping-title">
-      <h3 id="seller-shipping-title">Quanto custa enviar até o D Novo?</h3>
-      <p>O envio da peça até o D Novo é por conta de quem vende. Veja uma estimativa a partir do seu CEP.</p>
+    <section className="shipping-calc seller-shipping" aria-labelledby={labelledBy ?? "seller-shipping-title"}>
+      {!labelledBy && <>
+        <h3 id="seller-shipping-title">Quanto custa enviar até o D Novo?</h3>
+        <p>O envio da peça até o D Novo é por conta de quem vende. Veja uma estimativa a partir do seu CEP.</p>
+      </>}
       <form className="shipping-calc-form" onSubmit={(e) => { e.preventDefault(); run(cep); }}>
         <label htmlFor="seller-cep"><Truck size={16} aria-hidden="true" /> Seu CEP</label>
         <div className="shipping-calc-row">
