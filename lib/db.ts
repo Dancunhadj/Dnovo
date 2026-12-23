@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { HOUSE_PIECES_MYSQL, HOUSE_PIECES_SQL } from "./house-sql";
+import { INBOUND_LABELS_MYSQL, INBOUND_LABELS_SQL } from "./inbound-label-sql";
 import { openDatabase, setup, type Database, type Queryable } from "./database.mjs";
 
 const cache = globalThis as typeof globalThis & { dnovoDatabase?: Promise<Database> };
@@ -11,6 +12,7 @@ export function database() {
     else {
       await ensureCatalogColumns(db);
       await ensureHousePieces(db);
+      await ensureInboundLabels(db);
       if (process.env.DNOVO_DEMO !== "1") await removeDemoProducts(db);
     }
     return db;
@@ -104,6 +106,16 @@ async function ensureHousePieces(db: Database) {
     await db.transaction(async (tx) => { await tx.query(sql); });
   } catch (error) {
     console.error("[dnovo:db] Não foi possível preparar as peças do brechó.", error);
+  }
+}
+/** Cria a tabela das etiquetas de quem vende quando o deploy não rodou as migrações. */
+async function ensureInboundLabels(db: Database) {
+  try {
+    const isMysql = Boolean(process.env.MYSQL_HOST || process.env.MYSQL_URL);
+    const found = await db.query<{ n: number }>(`SELECT COUNT(*) n FROM information_schema.tables WHERE table_schema=${isMysql ? "DATABASE()" : "current_schema()"} AND table_name='inbound_labels'`);
+    if (Number(found.rows[0]?.n) === 0) await db.query(isMysql ? INBOUND_LABELS_MYSQL : INBOUND_LABELS_SQL);
+  } catch (error) {
+    console.error("[dnovo:db] Não foi possível preparar as etiquetas de envio.", error);
   }
 }
 /**

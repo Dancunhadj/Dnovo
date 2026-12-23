@@ -48,9 +48,12 @@ export async function createCheckoutPreference(params: {
   itemNames: string[];
   externalAmountCents: number;
   expiresAt: string;
+  /** Só para cobranças que não são pedidos da loja. */
+  title?: string;
+  returnPath?: string;
 }): Promise<{ preferenceId: string; checkoutUrl: string }> {
   const baseUrl = siteBaseUrl();
-  const orderUrl = `${baseUrl}/pedidos/${params.orderId}`;
+  const orderUrl = baseUrl + (params.returnPath ?? `/pedidos/${params.orderId}`);
   const isHttps = baseUrl.startsWith("https://");
   const description = params.itemNames.join(", ").slice(0, 250) || "Curadoria D Novo";
 
@@ -58,7 +61,7 @@ export async function createCheckoutPreference(params: {
     items: [
       {
         id: params.orderId,
-        title: `Pedido D Novo #${params.orderId.slice(0, 8)}`,
+        title: params.title ?? `Pedido D Novo #${params.orderId.slice(0, 8)}`,
         description,
         quantity: 1,
         currency_id: "BRL",

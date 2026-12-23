@@ -11,7 +11,7 @@ const days = (o: Option) => {
 };
 const maskCep = (v: string) => { const d = v.replace(/\D/g, "").slice(0, 8); return d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d; };
 
-function useQuote(pieces: number, inbound = false) {
+export function useQuote(pieces: number, inbound = false) {
   const [options, setOptions] = useState<Option[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -55,6 +55,22 @@ export function ShippingCalculator({ pieces = 1 }: { pieces?: number }) {
   );
 }
 
+/** Lista de transportadoras para escolher, com preço e prazo. */
+export function ShippingChoice({ options, error, loading }: { options: Option[] | null; error: string; loading: boolean }) {
+  const [selected, setSelected] = useState("");
+  const chosen = options?.find((o) => o.id === selected) ?? options?.[0];
+  return (
+    <fieldset className="shipping-choice">
+      <legend>Forma de envio</legend>
+      {loading && <p className="muted">Calculando frete…</p>}
+      {!loading && error && <p className="shipping-calc-error" role="alert">{error}</p>}
+      {!loading && options && options.length > 0 && <ul className="shipping-options">{options.map((o) => (
+        <li key={o.id}><label><input type="radio" name="shipping_service" value={o.id} checked={chosen?.id === o.id} onChange={() => setSelected(o.id)} required /><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></label></li>
+      ))}</ul>}
+    </fieldset>
+  );
+}
+
 /** Frete de quem vende: do CEP da pessoa até o D Novo, pago por ela. Com CEP completo, calcula sozinho. */
 export function SellerShippingCalculator({ initialCep = "", choosePieces = false }: { initialCep?: string; choosePieces?: boolean }) {
   const [cep, setCep] = useState(maskCep(initialCep));
@@ -79,7 +95,7 @@ export function SellerShippingCalculator({ initialCep = "", choosePieces = false
         <ul className="shipping-options" aria-live="polite">{options.map((o) => (
           <li key={o.id}><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></li>
         ))}</ul>
-        <p className="muted">Estimativa com caixa de 20 x 30 x 35 cm e até 1 kg, para até 5 peças por caixa. Você contrata e paga o envio na transportadora, e o valor final pode variar.</p>
+        <p className="muted">Estimativa com caixa de 20 x 30 x 35 cm e até 1 kg, para até 5 peças por caixa. Com a proposta aceita, você paga o frete aqui no site e imprime a etiqueta.</p>
       </>}
     </section>
   );

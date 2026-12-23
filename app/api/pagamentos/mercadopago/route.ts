@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { confirmPayment } from "../../../../lib/shop";
+import { confirmLabelPayment } from "../../../../lib/inbound-labels";
 import {
   getMercadoPagoPayment,
   isMercadoPagoConfigured,
@@ -54,7 +55,8 @@ export async function POST(request: Request) {
 
   try {
     const payment = await getMercadoPagoPayment(paymentId);
-    if (payment.status === "approved" && z.uuid().safeParse(payment.externalReference).success) {
+    if (payment.status === "approved" && z.uuid().safeParse(payment.externalReference).success
+      && !(await confirmLabelPayment(payment.externalReference, "mp:" + payment.id, payment.amountCents, "mercadopago"))) {
       await confirmPayment(payment.externalReference, "mp:" + payment.id, payment.amountCents, undefined, {
         provider: "mercadopago",
         providerPaymentId: payment.id,
