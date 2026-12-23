@@ -298,3 +298,16 @@ test("foto da peça abre inteira em tela cheia, amplia e fecha",async({page})=>{
  await expect(viewer).toBeHidden();
  expect(page.url()).toBe(address);
 });
+test("admin vê todos os usuários e pode ocultar os funcionários",async({page})=>{
+ await login(page,"admin@demo.dnovo.test");
+ await page.goto("/admin/usuarios");
+ const rows=page.locator(".admin-table tbody tr:visible"),staff=page.locator(".staff-row:visible");
+ await expect(page.getByRole("heading",{name:/Todos os usuários/})).toBeVisible();
+ const total=await rows.count(),team=await staff.count();
+ expect(team).toBeGreaterThan(0);expect(total).toBeGreaterThan(team);
+ await page.getByLabel("Ocultar funcionários").check();
+ await expect(staff).toHaveCount(0);await expect(rows).toHaveCount(total-team);
+ await expect(page.getByRole("heading",{name:`Clientes (${total-team})`})).toBeVisible();
+ await page.getByLabel("Ocultar funcionários").uncheck();
+ await expect(rows).toHaveCount(total);
+});
