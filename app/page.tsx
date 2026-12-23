@@ -7,7 +7,7 @@ import { commercial } from "../lib/workflow";
 import { brandLogoVersions } from "../lib/brands";
 import { BrandLogo } from "./brand-logo";
 import { subscribe } from "./actions";
-import { categoryLinks, Notice, ProductCard, slogan, TextLink } from "./ui";
+import { categoryLinks, Notice, PieceImage, ProductCard, slogan, TextLink } from "./ui";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,14 @@ const categorySubtitles: Record<string, string> = {
   bolsas: "Couro, tiracolo e estruturadas",
   calcados: "Mocassins, botas e scarpins",
   acessorios: "Lenços, cintos e óculos",
+};
+
+/* Foto ilustrativa, usada enquanto a categoria não tem peça com foto. */
+const categoryPhotos: Record<string, string> = {
+  roupas: "/images/piece-0.webp",
+  bolsas: "/images/piece-1.webp",
+  calcados: "/images/piece-3.webp",
+  acessorios: "/images/categoria-acessorios.webp",
 };
 
 const sellerSteps = [
@@ -42,9 +50,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       <section className="wrap hero-section">
         <div className="hero-modern">
           <div className="hero-modern-copy">
-            <p className="pill-kicker">
-              <span className="pill-dot" aria-hidden="true" /> BRECHÓ PREMIUM ONLINE
-            </p>
             <h1>
               {slogan === "O extraordinário merece uma nova história." ? (
                 <>
@@ -55,7 +60,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               )}
             </h1>
             <p className="hero-copy">
-              Peças únicas, selecionadas e inspecionadas fisicamente pela curadoria D Novo. Autenticidade, transparência e estilo que atravessa o tempo.
+              Peças únicas, selecionadas e inspecionadas fisicamente pela curadoria D Novo.
             </p>
             <div className="hero-links">
               <Link className="button primary" href="/comprar">
@@ -64,20 +69,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               <Link className="button" href="/venda">
                 Vender minhas peças
               </Link>
-            </div>
-            <div className="hero-stats">
-              <div>
-                <strong>100%</strong>
-                <span>Inspeção física real</span>
-              </div>
-              <div>
-                <strong>4 opções</strong>
-                <span>De proposta comercial</span>
-              </div>
-              <div>
-                <strong>Preço fixo</strong>
-                <span>Sem leilão ou chat</span>
-              </div>
             </div>
           </div>
 
@@ -90,7 +81,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               priority
               sizes="(max-width: 950px) 100vw, 48vw"
             />
-            <span className="hero-edition">CURADORIA ATUAL</span>
             <span className="hero-badge">
               <ShieldCheck size={16} aria-hidden="true" /> Curadoria presencial · 100% peças únicas
             </span>
@@ -98,44 +88,22 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </div>
       </section>
 
-      <section className="wrap proof-modern" aria-label="Diferenciais D Novo">
-        <div className="proof-card">
-          <span className="proof-icon" aria-hidden="true">
-            <Sparkles size={18} />
-          </span>
-          <div>
-            <strong>Curadoria D Novo</strong>
-            <small>Seleção criteriosa de conservação e estilo</small>
-          </div>
-        </div>
-        <div className="proof-card">
-          <span className="proof-icon" aria-hidden="true">
-            <ScanLine size={18} />
-          </span>
-          <div>
-            <strong>Inspeção física rigorosa</strong>
-            <small>Toda peça é conferida antes da publicação</small>
-          </div>
-        </div>
-        <div className="proof-card">
-          <span className="proof-icon" aria-hidden="true">
-            <Tag size={18} />
-          </span>
-          <div>
-            <strong>Preço fixo transparente</strong>
-            <small>Compra imediata sem negociação entre usuários</small>
-          </div>
-        </div>
-        <div className="proof-card">
-          <span className="proof-icon" aria-hidden="true">
-            <RefreshCw size={18} />
-          </span>
-          <div>
-            <strong>Compra direta ou consignação</strong>
-            <small>Proposta comercial enviada antes do frete</small>
-          </div>
-        </div>
-      </section>
+      <nav className="wrap category-shortcuts" aria-label="Comprar por categoria">
+        {categoryLinks.map(([name, slug]) => {
+          const cover = products.find((item) => item.category === name && item.image)?.image || categoryPhotos[slug];
+          return (
+            <Link href={"/" + slug} key={slug}>
+              <span className="category-cover">
+                <PieceImage src={cover} name="" sizes="120px" />
+              </span>
+              <span>
+                <strong>{name}</strong>
+                <small>{categorySubtitles[slug]}</small>
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
 
       <section className="wrap coin-banner-section" aria-label="Comunidade DNovoCoin">
         <div className="coin-banner">
@@ -192,32 +160,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         {visibleProducts.some((p) => p.demo) && <p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
       </section>
 
-      <section className="wrap section categories home-categories">
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">EXPLORE POR CATEGORIA</p>
-            <h2>Encontre sua próxima peça</h2>
-          </div>
-          <TextLink href="/comprar">Ver acervo completo</TextLink>
-        </div>
-        <div className="bento-categories">
-          {categoryLinks.map(([name, slug], index) => (
-            <Link href={"/" + slug} key={slug} className={`bento-card bento-card-${index}`}>
-              <span className="bento-index">0{index + 1}</span>
-              <span className="bento-footer">
-                <span>
-                  <strong>{name}</strong>
-                  <small className="category-sub">{categorySubtitles[slug]}</small>
-                </span>
-                <span className="arrow-circle" aria-hidden="true">
-                  <ArrowRight size={18} />
-                </span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
       <section className="wrap section-tight">
         <div className="seller-modern">
           <div className="split">
@@ -245,6 +187,45 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="wrap proof-modern" aria-label="Diferenciais D Novo">
+        <div className="proof-card">
+          <span className="proof-icon" aria-hidden="true">
+            <Sparkles size={18} />
+          </span>
+          <div>
+            <strong>Curadoria D Novo</strong>
+            <small>Seleção criteriosa de conservação e estilo</small>
+          </div>
+        </div>
+        <div className="proof-card">
+          <span className="proof-icon" aria-hidden="true">
+            <ScanLine size={18} />
+          </span>
+          <div>
+            <strong>Inspeção física rigorosa</strong>
+            <small>Toda peça é conferida antes da publicação</small>
+          </div>
+        </div>
+        <div className="proof-card">
+          <span className="proof-icon" aria-hidden="true">
+            <Tag size={18} />
+          </span>
+          <div>
+            <strong>Preço fixo transparente</strong>
+            <small>Compra imediata sem negociação entre usuários</small>
+          </div>
+        </div>
+        <div className="proof-card">
+          <span className="proof-icon" aria-hidden="true">
+            <RefreshCw size={18} />
+          </span>
+          <div>
+            <strong>Compra direta ou consignação</strong>
+            <small>Proposta comercial enviada antes do frete</small>
           </div>
         </div>
       </section>

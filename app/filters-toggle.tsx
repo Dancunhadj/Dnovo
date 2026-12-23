@@ -10,7 +10,7 @@ export function FiltersToggle({ active, children }: { active: number; children: 
     <div className="filters-wrap" data-open={open || undefined}>
       <button type="button" className="button filters-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
         <SlidersHorizontal size={17} aria-hidden="true" />
-        {open ? "Fechar filtros" : "Filtrar e ordenar"}
+        {open ? "Fechar filtros" : "Filtros"}
         {active > 0 && <span className="cart-badge">{active}</span>}
       </button>
       <div id={id} className="filters-body">

@@ -67,7 +67,7 @@ export function ProductCard({
   saved?: boolean;
   coinConfig?: { coinRateCents: number; coinDiscountBps: number };
 }) {
-  const badge = item.status === "available" ? item.condition : statusNames[item.status] ?? item.status;
+  const badge = item.status === "available" ? null : statusNames[item.status] ?? item.status;
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
   const coinDiscountBps = coinConfig?.coinDiscountBps ?? DEFAULT_COIN_DISCOUNT_BPS;
   return (

@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, Heart, Search, ShoppingCart, UserRound } from "lucide-react";
+import { Suspense } from "react";
+import { Heart, ShoppingCart, Tag, UserRound } from "lucide-react";
 import { currentUser } from "../lib/auth";
 import { one } from "../lib/db";
+import { BottomNav } from "./bottom-nav";
 import { BrandMark } from "./brand-mark";
 import { MobileMenu } from "./mobile-menu";
 import { NavLink } from "./nav-links";
+import { SearchField, SearchForm } from "./search-form";
 import { categoryLinks, siteName } from "./ui";
 import "./style.css";
 
@@ -63,27 +66,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <i>.</i>
               </span>
             </Link>
-            <nav aria-label="Categorias" className="main-nav">
-              <NavLink href="/novidades">Novidades</NavLink>
-              {categoryLinks.map(([name, slug]) => (
-                <NavLink key={slug} href={"/" + slug}>
-                  {name}
-                </NavLink>
-              ))}
-              <Link className="nav-cta" href="/venda">
-                Venda suas peças <ArrowUpRight size={14} aria-hidden="true" />
-              </Link>
-            </nav>
+            <Suspense fallback={<SearchField />}>
+              <SearchForm />
+            </Suspense>
             <div className="utilities">
-              <Link href="/busca" className="utility-link" aria-label="Busca">
-                <Search size={19} aria-hidden="true" />
-                <span className="utility-label">Busca</span>
+              <Link className="nav-cta" href="/venda">
+                <Tag size={16} aria-hidden="true" /> Venda suas peças
               </Link>
-              <Link href="/favoritos" className="utility-link" aria-label="Favoritos">
+              <Link href="/favoritos" className="utility-link utility-secondary" aria-label="Favoritos">
                 <Heart size={19} aria-hidden="true" />
                 <span className="utility-label">Favoritos</span>
               </Link>
-              <Link href="/conta" className="utility-link" aria-label="Minha conta">
+              <Link href="/conta" className="utility-link utility-secondary" aria-label="Minha conta">
                 <UserRound size={19} aria-hidden="true" />
                 <span className="utility-label">{actorName ?? "Entrar"}</span>
               </Link>
@@ -114,6 +108,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               />
             </div>
           </div>
+          <nav aria-label="Categorias" className="main-nav">
+            <div className="wrap">
+              <NavLink href="/novidades">Novidades</NavLink>
+              {categoryLinks.map(([name, slug]) => (
+                <NavLink key={slug} href={"/" + slug}>
+                  {name}
+                </NavLink>
+              ))}
+              <NavLink href="/marcas">Marcas</NavLink>
+              <NavLink href="/ofertas">Ofertas</NavLink>
+              <NavLink href="/como-funciona">Como funciona</NavLink>
+            </div>
+          </nav>
         </header>
         <main id="conteudo">{children}</main>
         <footer>
@@ -157,6 +164,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </div>
         </footer>
+        <BottomNav />
       </body>
     </html>
   );
