@@ -4,7 +4,8 @@ import { assignableRoles, listMembers, roleNames } from "../../../lib/team";
 import { formatPhone, readProfile } from "../../../domain/customer";
 import { createMemberAction, memberRoleAction } from "../../actions";
 import { SubmitButton } from "../../submit-button";
-import { Empty, Notice, PageTitle, TextLink } from "../../ui";
+import { Notice, PageTitle, TextLink } from "../../ui";
+import { StaffFilter } from "./staff-filter";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Usuários", robots: { index: false, follow: false } };
@@ -18,7 +19,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
   return (
     <div className="wrap page admin-table-page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle kicker="ADMINISTRAÇÃO" title="Usuários"><p>Cadastre a equipe em poucos segundos. A pessoa recebe por e-mail o link para criar a própria senha.</p></PageTitle>
+      <PageTitle kicker="ADMINISTRAÇÃO" title="Usuários"><p>Todos os clientes e funcionários cadastrados. Ao cadastrar alguém, a pessoa recebe por e-mail o link para criar a própria senha.</p></PageTitle>
       <Notice query={query} />
       <form className="panel admin-table-filters member-form" action={createMemberAction}>
         <label>Nível<select name="role" defaultValue="atendimento" required>{allowed.map((r) => <option key={r} value={r}>{roleNames[r]}</option>)}</select></label>
@@ -27,15 +28,14 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
         <label>Telefone<input name="phone" type="tel" inputMode="tel" required placeholder="(11) 99999-9999" /></label>
         <SubmitButton>Cadastrar usuário</SubmitButton>
       </form>
-      <h3>Equipe ({members.length})</h3>
-      {members.length ? (
+      <StaffFilter total={members.length} staff={members.filter((m) => m.role !== "cliente").length}>
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead><tr><th>Nome</th><th>E-mail</th><th>Telefone</th><th>Nível</th><th>Cadastro</th></tr></thead>
             <tbody>{members.map((m) => {
               const editable = m.id !== actor.id && allowed.includes(m.role);
               return (
-                <tr key={m.id}>
+                <tr key={m.id} className={m.role === "cliente" ? undefined : "staff-row"}>
                   <td>{m.name}</td><td>{m.email}</td><td>{formatPhone(readProfile(m.profile).phone)}</td>
                   <td>{editable ? (
                     <form className="member-role" action={memberRoleAction}>
@@ -50,7 +50,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
             })}</tbody>
           </table>
         </div>
-      ) : <Empty>Nenhum usuário da equipe cadastrado.</Empty>}
+      </StaffFilter>
     </div>
   );
 }

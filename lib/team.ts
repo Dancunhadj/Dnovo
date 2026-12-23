@@ -47,8 +47,9 @@ export async function createMember(actor: User, member: NewMember) {
 }
 
 export type MemberRow = { id: string; name: string; email: string; role: Role; created_at: string; profile: unknown };
+/** Todos os usuários do site, clientes e equipe, do mais novo ao mais antigo. */
 export async function listMembers() {
-  return rows<MemberRow>("SELECT id,name,email,role,created_at,profile FROM users WHERE role<>'cliente' ORDER BY created_at DESC LIMIT 500");
+  return rows<MemberRow>("SELECT id,name,email,role,created_at,profile FROM users ORDER BY created_at DESC");
 }
 
 export async function changeMemberRole(actor: User, id: string, role: Role) {
