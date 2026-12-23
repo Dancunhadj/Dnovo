@@ -1,12 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Coins, RefreshCw, ScanLine, ShieldCheck, Sparkles, Tag } from "lucide-react";
+import { ArrowRight, Coins, Footprints, Glasses, Handbag, RefreshCw, ScanLine, ShieldCheck, Shirt, Sparkles, Tag, type LucideIcon } from "lucide-react";
 import { rows } from "../lib/db";
 import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, releaseExpiredReservations, type Product } from "../lib/shop";
 import { commercial } from "../lib/workflow";
 import { brandLogoVersions } from "../lib/brands";
 import { BrandLogo } from "./brand-logo";
-import { BrandMark } from "./brand-mark";
 import { subscribe } from "./actions";
 import { categoryLinks, Notice, PieceImage, ProductCard, slogan, TextLink } from "./ui";
 
@@ -17,6 +16,14 @@ const categorySubtitles: Record<string, string> = {
   bolsas: "Couro, tiracolo e estruturadas",
   calcados: "Mocassins, botas e scarpins",
   acessorios: "Lenços, cintos e óculos",
+};
+
+/* Aparece enquanto a categoria não tem peça com foto. */
+const categoryIcons: Record<string, LucideIcon> = {
+  roupas: Shirt,
+  bolsas: Handbag,
+  calcados: Footprints,
+  acessorios: Glasses,
 };
 
 const sellerSteps = [
@@ -84,10 +91,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       <nav className="wrap category-shortcuts" aria-label="Comprar por categoria">
         {categoryLinks.map(([name, slug]) => {
           const cover = products.find((item) => item.category === name && item.image)?.image;
+          const Icon = categoryIcons[slug] ?? Tag;
           return (
             <Link href={"/" + slug} key={slug}>
               <span className="category-cover">
-                {cover ? <PieceImage src={cover} name="" sizes="120px" /> : <BrandMark size={34} />}
+                {cover ? <PieceImage src={cover} name="" sizes="120px" /> : <Icon size={34} strokeWidth={1.5} aria-hidden="true" />}
               </span>
               <span>
                 <strong>{name}</strong>
@@ -97,6 +105,26 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           );
         })}
       </nav>
+
+      <section className="wrap coin-banner-section" aria-label="Comunidade DNovoCoin">
+        <div className="coin-banner">
+          <div className="coin-banner-copy">
+            <span className="coin-banner-kicker">
+              <Coins size={15} aria-hidden="true" /> DNOVOCOIN · MOEDA DA COMUNIDADE
+            </span>
+            <h2>Troque as roupas que você já não usa por DNovoCoin</h2>
+            <p>
+              Nesse mês de lançamento receba 10% de bônus sobre o valor da troca em DNovoCoin. Depois, use seu saldo para comprar outras peças com 10% de desconto.
+            </p>
+            <p>Todas as peças têm preços em reais e em DNovoCoin.</p>
+          </div>
+          <div className="coin-banner-actions">
+            <Link className="button button-gold" href="/venda">
+              Trocar minhas peças <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </section>
 
       <section className="wrap section home-new">
         <Notice query={query} />
@@ -131,26 +159,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           </div>
         )}
         {visibleProducts.some((p) => p.demo) && <p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
-      </section>
-
-      <section className="wrap coin-banner-section" aria-label="Comunidade DNovoCoin">
-        <div className="coin-banner">
-          <div className="coin-banner-copy">
-            <span className="coin-banner-kicker">
-              <Coins size={15} aria-hidden="true" /> DNOVOCOIN · MOEDA DA COMUNIDADE
-            </span>
-            <h2>Troque as roupas que você já não usa por DNovoCoin</h2>
-            <p>
-              Nesse mês de lançamento receba 10% de bônus sobre o valor da troca em DNovoCoin. Depois, use seu saldo para comprar outras peças com 10% de desconto.
-            </p>
-            <p>Todas as peças têm preços em reais e em DNovoCoin.</p>
-          </div>
-          <div className="coin-banner-actions">
-            <Link className="button button-gold" href="/venda">
-              Trocar minhas peças <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
       </section>
 
       <section className="wrap section-tight">

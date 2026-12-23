@@ -2665,6 +2665,7 @@ label.check input { width: auto; margin-top: 3px; }
   height: 84px;
   overflow: hidden;
   background: var(--sand);
+  color: var(--olive);
   border-radius: var(--radius-sm);
 }
 
