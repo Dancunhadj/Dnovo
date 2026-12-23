@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Heart, Search, ShoppingCart, UserRound } from "lucide-react";
+import { ArrowUpRight, Heart, Search, ShoppingCart, UserRound } from "lucide-react";
 import { currentUser } from "../lib/auth";
 import { one } from "../lib/db";
 import { BrandMark } from "./brand-mark";
@@ -43,23 +43,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Imbue:opsz,wght@10..100,400&family=Instrument+Sans:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&display=swap"
         />
       </head>
       <body>
         <a className="skip" href="#conteudo">
           Ir para conteúdo
         </a>
+        <div className="announcement">
+          <span className="announcement-long">MODA PREMIUM COM UM NOVO PROPÓSITO</span>
+          <span className="announcement-dot" aria-hidden="true">•</span> BRECHÓ PREMIUM ON-LINE
+        </div>
         <header>
           <div className="header-inner wrap">
-            <nav aria-label="Categorias" className="main-nav">
-              <NavLink href="/novidades">Novidades</NavLink>
-              {categoryLinks.map(([name, slug]) => (
-                <NavLink key={slug} href={"/" + slug}>
-                  {name}
-                </NavLink>
-              ))}
-            </nav>
             <Link href="/" className="wordmark" aria-label="D Novo, página inicial">
               <BrandMark size={34} />
               <span>
@@ -67,18 +63,29 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <i>.</i>
               </span>
             </Link>
-            <div className="utilities">
+            <nav aria-label="Categorias" className="main-nav">
+              <NavLink href="/novidades">Novidades</NavLink>
+              {categoryLinks.map(([name, slug]) => (
+                <NavLink key={slug} href={"/" + slug}>
+                  {name}
+                </NavLink>
+              ))}
               <Link className="nav-cta" href="/venda">
-                Venda suas peças
+                Venda suas peças <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
+            </nav>
+            <div className="utilities">
               <Link href="/busca" className="utility-link" aria-label="Busca">
                 <Search size={19} aria-hidden="true" />
+                <span className="utility-label">Busca</span>
               </Link>
               <Link href="/favoritos" className="utility-link" aria-label="Favoritos">
                 <Heart size={19} aria-hidden="true" />
+                <span className="utility-label">Favoritos</span>
               </Link>
-              <Link href="/conta" className="utility-link" aria-label={actorName ? `Minha conta (${actorName})` : "Entrar"}>
+              <Link href="/conta" className="utility-link" aria-label="Minha conta">
                 <UserRound size={19} aria-hidden="true" />
+                <span className="utility-label">{actorName ?? "Entrar"}</span>
               </Link>
               <Link
                 href="/carrinho"
@@ -86,6 +93,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 aria-label={cartCount > 0 ? `Carrinho (${cartCount})` : "Carrinho"}
               >
                 <ShoppingCart size={19} aria-hidden="true" />
+                <span className="utility-label">Carrinho</span>
                 {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
               </Link>
               <MobileMenu
@@ -142,7 +150,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </div>
           <div className="wrap footer-bottom">
-            <span>© {new Date().getFullYear()} {siteName}. Brechó premium online.</span>
+            <span>© {new Date().getFullYear()} {siteName} · Brechó premium on-line · Operação em BRL</span>
             <div className="inline">
               <Link href="/privacidade">Privacidade</Link>
               <Link href="/termos">Termos</Link>

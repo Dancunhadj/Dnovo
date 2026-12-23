@@ -42,7 +42,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   return (
     <div className="wrap page admin-table-page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle title="Peças anunciadas">
+      <PageTitle kicker="ADMINISTRAÇÃO" title="Peças anunciadas">
         <p>Edite direto na tabela e clique em Salvar alterações para gravar tudo de uma vez. Para cor, material, descrição e histórico de preço, abra a Ficha. Categorias e subcategorias ficam em <Link href="/admin/categorias" className="text-link">Categorias</Link>.</p>
       </PageTitle>
       <Notice query={query} />

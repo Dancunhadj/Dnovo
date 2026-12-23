@@ -19,7 +19,7 @@ export default async function AdminCustomers({ searchParams }: { searchParams: P
   return (
     <div className="wrap page admin-table-page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle title="Clientes"><p>Ficha dos clientes cadastrados: contato, endereço, estilo, marcas e peças preferidas.</p></PageTitle>
+      <PageTitle kicker="ADMINISTRAÇÃO" title="Clientes"><p>Ficha dos clientes cadastrados: contato, endereço, estilo, marcas e peças preferidas.</p></PageTitle>
       <form className="admin-table-filters" method="get">
         <label>Busca<input name="q" defaultValue={filters.q} placeholder="Nome ou e-mail" /></label>
         <label>Marca preferida<select name="marca" defaultValue={filters.brand}><option value="">Todas</option>{premiumBrands.map((b) => <option key={b}>{b}</option>)}</select></label>

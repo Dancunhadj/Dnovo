@@ -46,7 +46,7 @@ export default async function AdminFinance() {
   return (
     <div className="wrap page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle title="Financeiro">
+      <PageTitle kicker="ADMINISTRAÇÃO" title="Financeiro">
         <p>Resumo de vendas, repasses aos proprietários e saques solicitados.</p>
       </PageTitle>
       <div className="finance-grid">
