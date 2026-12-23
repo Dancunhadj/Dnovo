@@ -12,6 +12,8 @@ import { formatBpsPercent } from "../../../lib/money";
 import { assignCashbackAction, pieceAction } from "../../actions";
 import { Notice, PageTitle, PieceImage, Status, TextLink } from "../../ui";
 import { SubmitButton } from "../../submit-button";
+import { readProfile } from "../../../domain/customer";
+import { SellerShippingCalculator } from "../../shipping-calculator";
 import { InspectionForm } from "./inspection-form";
 import { ProposalForm } from "./proposal-form";
 export const dynamic="force-dynamic";
@@ -28,13 +30,14 @@ export default async function Piece({params,searchParams}:{params:Promise<{id:st
   const staff=actor.role!=="cliente";
   if(staff) await releaseExpiredReservations();
   const shownStatus=(await one<{status:string}>(`SELECT ${staff?STAFF_STATUS_SQL:OWNER_STATUS_SQL} status FROM submissions s WHERE s.id=$1`,[id]))?.status??item.status;
-  const [proposal,inspection,photos,timeline,brand,product,config,cashbackPromos]=await Promise.all([
+  const [proposal,inspection,photos,timeline,brand,product,config,cashbackPromos,ficha]=await Promise.all([
     latestProposal(id),latestInspection(id),rows<{id:string;stage:string}>("SELECT id,stage FROM photos WHERE submission_id=$1 ORDER BY position",[id]),
     rows<{action:string;created_at:string}>("SELECT action,created_at FROM audit WHERE entity_id=$1 ORDER BY created_at",[id]),
     one<{value:{inboundAddress:string}}>("SELECT value FROM settings WHERE key='brand'"),
     one<{id:string;slug:string;mode:string;status:string;price:number;cashback_promotion_id:string|null}>("SELECT id,slug,mode,status,price,cashback_promotion_id FROM products WHERE submission_id=$1",[id]),
     commercial(),
     permitted(actor,"pricing")?listCashbackPromotions():Promise.resolve([]),
+    owner?one<{profile:unknown}>("SELECT profile FROM users WHERE id=$1",[actor.id]):null,
   ]);
   const submissionPhotos=photos.filter(p=>p.stage!=="inspection");
   const inspectionPhotos=photos.filter(p=>p.stage==="inspection");
@@ -62,9 +65,10 @@ export default async function Piece({params,searchParams}:{params:Promise<{id:st
         <dl>{[proposal.direct,proposal.direct+share(proposal.direct,proposal.bonus_bps),quote,quote+share(quote,proposal.bonus_bps)].map((value,i)=><div className="row" key={i}><dt>{Object.values(options)[i]}</dt><dd>{i%2===1?`${formatCoins(centsToCoins(value,config.coinRateCents))} (${brl(value)})`:brl(value)}</dd></div>)}</dl>
         {owner&&proposalActive&&<form className="stack" action={pieceAction}>{hidden("respond")}<input type="hidden" name="proposal" value={proposal.id}/><label>Modalidade<select name="option">{Object.entries(options).map(([key,label])=><option value={key} key={key}>{label}</option>)}<option value="declined">Recusar proposta</option></select></label><label><input type="checkbox" name="terms"/>Aceito os <Link href="/termos">termos {proposal.terms_version}</Link> ao escolher uma modalidade.</label><SubmitButton>Registrar escolha</SubmitButton></form>}
       </section>}
+      {owner&&(item.status==="PROPOSAL_ACCEPTED"||(proposalActive&&item.status==="PROPOSAL_SENT"))&&<SellerShippingCalculator initialCep={readProfile(ficha?.profile).postal}/>}
       {permitted(actor,"review")&&["SUBMITTED","PROPOSAL_SENT","REVISION_REQUIRED","REVISION_SENT"].includes(item.status)&&<ProposalForm id={id} href={href} isRevision={isRevisionFromInspection} inspectionSuggestedResale={inspection?.suggested_resale} initialResale={initialResale} initialFloor={initialFloor} initialDirect={initialDirect} initialNote={proposal?.note??""} floorBps={config.floorBps} directBps={config.directBps} action={pieceAction}/>}
       {permitted(actor,"pricing")&&product&&product.status!=="withdrawn"&&<form action={assignCashbackAction} className="panel stack"><input type="hidden" name="products" value={product.id}/><input type="hidden" name="back" value={href}/><h3>Promoção de cashback</h3><label>Campanha aplicada<select name="promotionId" defaultValue={product.cashback_promotion_id??""}><option value="">Sem promoção de cashback</option>{cashbackPromos.filter(p=>p.active||p.id===product.cashback_promotion_id).map(p=><option key={p.id} value={p.id}>{p.name} — comprou {brl(p.min_amount)}, ganhou {formatBpsPercent(p.cashback_bps)}% {!p.active?"(pausada)":""}</option>)}</select></label><SubmitButton className="button">Salvar cashback na peça</SubmitButton><TextLink href="/admin/cashback">Gerenciar promoções em lote</TextLink></form>}
-      {owner&&item.status==="PROPOSAL_ACCEPTED"&&<form action={pieceAction} className="panel stack">{hidden("dispatch")}<h3>Registrar envio</h3><p>Identifique a embalagem com o código {id}. O frete de entrada é pago pelo proprietário.</p><p>{brand?.value.inboundAddress||"Endereço de recebimento pendente de configuração. Use dados fictícios no sandbox."}</p><label>Código de rastreamento<input name="tracking" required/></label><SubmitButton>Registrar rastreamento</SubmitButton><TextLink href="/envios">Enviar várias peças juntas</TextLink></form>}
+      {owner&&item.status==="PROPOSAL_ACCEPTED"&&<form action={pieceAction} className="panel stack">{hidden("dispatch")}<h3>Registrar envio</h3><p>Identifique a embalagem com o código {id}. O envio até o D Novo é por sua conta.</p><p>{brand?.value.inboundAddress||"Endereço de recebimento pendente de configuração. Use dados fictícios no sandbox."}</p><label>Código de rastreamento<input name="tracking" required/></label><SubmitButton>Registrar rastreamento</SubmitButton><TextLink href="/envios">Enviar várias peças juntas</TextLink></form>}
       {permitted(actor,"receive")&&item.status==="IN_TRANSIT"&&<form action={pieceAction} className="panel">{hidden("receive")}<SubmitButton>Confirmar recebimento físico</SubmitButton></form>}
       {permitted(actor,"inspect")&&item.status==="RECEIVED"&&<InspectionForm id={id} href={href} currentResale={proposal?.resale} action={pieceAction}/>}
       {permitted(actor,"publish")&&item.status==="CONFIRMED"&&<form action={pieceAction} className="panel stack">{hidden("publish")}<h3>Publicar no catálogo</h3><p>Confirme que a foto principal está aprovada para exibição pública.</p><SubmitButton>Publicar peça</SubmitButton></form>}

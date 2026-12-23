@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { boxesFor, formatDays, parseQuotes } from "../../lib/shipping";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { boxesFor, formatDays, parseQuotes, quoteShipping } from "../../lib/shipping";
 
 describe("parseQuotes (SuperFrete)", () => {
   it("ignora serviços com erro e ordena por preço", () => {
@@ -22,5 +22,22 @@ describe("parseQuotes (SuperFrete)", () => {
 describe("boxesFor", () => {
   it("leva até 5 peças por caixa", () => {
     expect([1, 5, 6, 10, 11].map(boxesFor)).toEqual([1, 1, 2, 2, 3]);
+  });
+});
+
+describe("quoteShipping", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("inverte origem e destino no frete de quem vende", async () => {
+    vi.stubEnv("SUPERFRETE_TOKEN", "teste");
+    vi.stubEnv("SUPERFRETE_CEP_ORIGEM", "01001000");
+    const sent: { from: unknown; to: unknown }[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+      sent.push(JSON.parse(init.body));
+      return Response.json([{ id: 1, name: "PAC", price: 20, delivery_time: 5 }]);
+    });
+    await quoteShipping("30130-010", 1);
+    await quoteShipping("30130-010", 1, "entrada");
+    expect(sent[0]).toMatchObject({ from: { postal_code: "01001000" }, to: { postal_code: "30130010" } });
+    expect(sent[1]).toMatchObject({ from: { postal_code: "30130010" }, to: { postal_code: "01001000" } });
   });
 });

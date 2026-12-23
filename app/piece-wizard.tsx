@@ -64,7 +64,7 @@ export function PieceWizard({ action, catalog, staff = false, startHouse = false
     { id: "photos", title: "Agora, as fotos", hint: "Envie no mínimo 2 fotos: frente e costas. A etiqueta é opcional. Luz natural ajuda muito.", render: () => <Upload /> },
     house && { id: "price", title: "Por quanto vai ser vendida?", hint: "Preço que aparece na loja, em reais.", render: () => <input name="price" aria-label="Preço de venda (R$)" required inputMode="decimal" pattern="[0-9.]*[1-9][0-9.]*(,[0-9]{1,2})?|[0-9.]+,([1-9][0-9]?|0[1-9])" title="Ex.: 350,00" placeholder="350,00" autoComplete="off" /> },
     house && { id: "cost", title: "Quanto o brechó pagou por ela?", optional: true, hint: "Só a equipe vê. Ajuda a não liquidar abaixo do custo.", render: () => <input name="cost" aria-label="Custo (R$)" inputMode="decimal" pattern="[0-9.]+(,[0-9]{1,2})?" title="Ex.: 120,00" placeholder="120,00" autoComplete="off" /> },
-    { id: "review", title: house ? "Confira antes de publicar" : "Confira antes de enviar", render: () => (
+    { id: "review", title: house ? "Confira antes de publicar" : "Confira antes de enviar", hint: house ? undefined : "Agora você envia só os dados e as fotos. Se aceitar a proposta, o envio da peça até o D Novo é por sua conta.", render: () => (
       <dl className="wizard-review">
         {summary.map(([label, value, step]) => (
           <div key={label}><dt>{label}</dt><dd>{value || <span className="muted">Não informado</span>}</dd><button type="button" className="text-link" onClick={() => setIndex(step)}>Editar</button></div>
