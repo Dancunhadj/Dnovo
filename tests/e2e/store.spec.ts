@@ -250,7 +250,7 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  await expect(staff.getByRole("radio",{name:"Do brechó (sem comissão)"})).toBeChecked(); await next();
  await staff.getByLabel("Nome da peça",{exact:true}).fill(name); await next();
  await choose("Feminino"); await choose("Adulto"); await choose("Roupas"); await choose("Blazers e alfaiataria");
- for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"]]) { await staff.getByLabel(label,{exact:true}).fill(value); await next(); if(label==="Tamanho") { await staff.getByLabel("Número que a peça veste").fill("38/40"); await staff.getByLabel("Cintura (cm)").fill("72,5"); await staff.getByLabel("Quadril (cm)").fill("abc"); await next(); await expect(staff.getByLabel("Quadril (cm)")).toBeVisible(); await staff.getByLabel("Quadril (cm)").fill(""); await next(); } }
+ for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"]]) { await staff.getByLabel(label,{exact:true}).fill(value); await next(); if(label==="Tamanho") { await staff.getByLabel("Número que a peça veste").fill("38/40"); await staff.getByLabel("Busto (cm)").fill("88"); await staff.getByLabel("Cintura (cm)").fill("72,5"); await staff.getByLabel("Quadril (cm)").fill("abc"); await next(); await expect(staff.getByLabel("Quadril (cm)")).toBeVisible(); await staff.getByLabel("Quadril (cm)").fill(""); await next(); } }
  await choose("Excelente"); await next();
  await staff.getByLabel("Descrição",{exact:true}).fill("Peça comprada pelo brechó."); await next(); await next();
  for(const label of ["Foto frente","Foto costas"]) await staff.getByLabel(label).setInputFiles("public/images/piece-2.webp");
@@ -266,9 +266,10 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  await expect(staff.getByRole("heading",{name,exact:true})).toBeVisible();
  await expect(staff.getByText("R$ 1.350,00").first()).toBeVisible();
  const specs=staff.locator(".spec-grid");
- await expect(specs).toContainText("Veste38/40"); await expect(specs).toContainText("Cintura72,5 cm"); await expect(specs).not.toContainText("Quadril");
+ await expect(specs).toContainText("Veste38/40"); await expect(specs).toContainText("Busto88 cm"); await expect(specs).toContainText("Cintura72,5 cm"); await expect(specs).not.toContainText("Quadril");
  await staff.getByRole("link",{name:"Editar peça"}).click();
  await expect(staff.getByLabel("Cintura (cm)")).toHaveValue("72,5");
+ await expect(staff.getByLabel("Busto (cm)")).toHaveValue("88");
  await staff.getByLabel("Ombro (cm)").fill("41"); await staff.getByLabel("Cintura (cm)").fill("");
  await staff.getByRole("button",{name:"Salvar alterações"}).click();
  await expect(staff.getByText("Peça atualizada.")).toBeVisible();
