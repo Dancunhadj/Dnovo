@@ -2865,3 +2865,4 @@ label.check input { width: auto; margin-top: 3px; }
 .photo-extra-thumb { position: relative; display: inline-flex; }
 .photo-extra-thumb img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--olive); }
 .photo-extra-thumb button { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--olive-dark); color: var(--white); font-size: 14px; line-height: 22px; cursor: pointer; }
+.photo-slot-label small { font-weight: 400; color: var(--taupe); }

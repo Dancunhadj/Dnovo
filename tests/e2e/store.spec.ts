@@ -233,8 +233,8 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"]]) { await staff.getByLabel(label,{exact:true}).fill(value); await next(); if(label==="Tamanho") { await staff.getByLabel("Número que a peça veste").fill("38/40"); await staff.getByLabel("Cintura (cm)").fill("72,5"); await staff.getByLabel("Quadril (cm)").fill("abc"); await next(); await expect(staff.getByLabel("Quadril (cm)")).toBeVisible(); await staff.getByLabel("Quadril (cm)").fill(""); await next(); } }
  await choose("Excelente"); await next();
  await staff.getByLabel("Descrição",{exact:true}).fill("Peça comprada pelo brechó."); await next(); await next();
- for(const label of ["Foto frente","Foto costas","Foto etiqueta"]) await staff.getByLabel(label).setInputFiles("public/images/piece-2.webp");
- await expect(staff.locator(".photo-slot.is-filled")).toHaveCount(3); await next();
+ for(const label of ["Foto frente","Foto costas"]) await staff.getByLabel(label).setInputFiles("public/images/piece-2.webp");
+ await expect(staff.locator(".photo-slot.is-filled")).toHaveCount(2); await next();
  await staff.getByLabel("Preço de venda (R$)").fill("0"); await next();
  await expect(staff.getByLabel("Preço de venda (R$)")).toBeVisible();
  await staff.getByLabel("Preço de venda (R$)").fill("1.350,00"); await next();

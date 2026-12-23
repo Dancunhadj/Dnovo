@@ -127,11 +127,12 @@ export async function submitPiece(form:FormData):Promise<{error:string}|void> {
     const fields=z.object({name:text(2),category:text(1,60),item:text(1,100),gender:z.enum(genders),age_group:z.enum(ageGroups),brand:text(),size:text(),color:text(),material:text(),condition:z.enum(conditions),description:text(4,2000)}).parse(Object.fromEntries(form));
     if(!(await isCatalogPair(fields.category,fields.item))) throw new Error("Escolha um item da categoria selecionada.");
     const photo=(key:string)=>form.getAll(key).filter((p):p is File=>p instanceof File&&p.size>0);
-    const main=["photo_front","photo_back","photo_tag"].map(photo);
-    if(main.some(files=>files.length!==1)) throw new Error("Envie as fotos de frente, costas e etiqueta.");
+    const main=["photo_front","photo_back"].map(photo);
+    if(main.some(files=>files.length!==1)) throw new Error("Envie as fotos de frente e costas.");
+    const tag=photo("photo_tag").slice(0,1);
     const extras=photo("photos_extra");
     if(extras.length>3) throw new Error("Envie no máximo 3 fotos extras (6 no total).");
-    const buffers=await processUploadedPhotos([...main.flat(),...extras],{min:3,max:6});
+    const buffers=await processUploadedPhotos([...main.flat(),...tag,...extras],{min:2,max:6});
     const details={...Object.fromEntries(["usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)])),...parseMeasures(form)};
     id=await createPiece(actor,{...fields,details},buffers,house?{price:parseBrlToCents(form.get("price")),cost:parseBrlToCents(form.get("cost"))}:undefined);
     void sendMail({
