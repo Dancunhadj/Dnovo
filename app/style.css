@@ -2343,6 +2343,118 @@ body.menu-open {
   font-weight: 600;
   color: var(--ink);
 }
+.detail-photo {
+  cursor: zoom-in;
+}
+.detail-photo-expand {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: rgba(252, 250, 246, 0.92);
+  color: var(--ink);
+}
+
+/* Foto da peça em tela cheia */
+html:has(.photo-viewer[open]) {
+  overflow: hidden;
+}
+.photo-viewer {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+}
+.photo-viewer::backdrop {
+  background: var(--surface);
+}
+.photo-viewer-stage {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: pinch-zoom;
+}
+.photo-viewer-stage.is-zoomed {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: auto;
+}
+.photo-viewer-zoom {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.photo-viewer-zoom:focus-visible {
+  outline-offset: -4px;
+}
+.is-zoomed .photo-viewer-zoom {
+  width: 220%;
+  height: 220%;
+  cursor: zoom-out;
+}
+.photo-viewer-zoom img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.photo-viewer-control {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(252, 250, 246, 0.92);
+  color: var(--ink);
+  cursor: pointer;
+}
+.photo-viewer-control:hover {
+  background: var(--sand);
+}
+.photo-viewer-control.is-close {
+  top: calc(16px + env(safe-area-inset-top));
+  right: 16px;
+}
+.photo-viewer-control.is-previous,
+.photo-viewer-control.is-next {
+  top: calc(50% - 24px);
+}
+.photo-viewer-control.is-previous {
+  left: 16px;
+}
+.photo-viewer-control.is-next {
+  right: 16px;
+}
+.photo-viewer-count {
+  position: absolute;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(252, 250, 246, 0.92);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
 .detail-thumbs {
   display: flex;
   gap: 10px;
