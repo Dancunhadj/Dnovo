@@ -348,6 +348,34 @@ export async function registerInbound(form:FormData) {
   } catch(error) { result("/envios","erro",fail(error)); }
   result("/envios","ok","Lote de envio registrado.");
 }
+/** Etiqueta de quem vende: cobra o frete e leva ao pagamento. */
+export async function buyLabel(form:FormData) {
+  let checkoutUrl:string|null=null;
+  try {
+    const actor=await user();
+    const ids=z.array(uuid).min(1,"Escolha as peças.").max(30).parse(form.getAll("pieces"));
+    const {createLabel}=await import("../lib/inbound-labels");
+    checkoutUrl=await createLabel(actor,ids,text(1,10).parse(form.get("shipping_service")));
+  } catch(error) { result("/envios","erro",fail(error)); }
+  if(checkoutUrl) redirect(checkoutUrl);
+  result("/envios","ok","Etiqueta reservada. Falta o pagamento.");
+}
+export async function labelAction(form:FormData) {
+  let message="";
+  try {
+    const actor=await user();
+    const id=uuid.parse(form.get("id"));
+    const action=z.enum(["cancel","pay_sandbox","issue","dispatch"]).parse(form.get("action"));
+    const labels=await import("../lib/inbound-labels");
+    const label=await one<{price:number}>("SELECT price FROM inbound_labels WHERE id=$1 AND owner_id=$2",[id,actor.id]);
+    if(!label) throw new Error("Etiqueta não encontrada.");
+    if(action==="cancel") { await labels.cancelLabel(actor,id); message="Etiqueta cancelada. Escolha outra forma de envio."; }
+    if(action==="pay_sandbox") { await labels.confirmLabelPayment(id,"sandbox:"+id,label.price,"sandbox"); message="Pagamento confirmado."; }
+    if(action==="issue") { await labels.issueLabel(id); message="Etiqueta atualizada."; }
+    if(action==="dispatch") { await labels.dispatchLabel(actor,id); message="Envio registrado. Avisaremos quando as peças chegarem."; }
+  } catch(error) { result("/envios","erro",fail(error)); }
+  result("/envios","ok",message);
+}
 export async function buyerReturn(form:FormData) {
   const path=safeRoute(String(form.get("back")??"/conta"));
   try {

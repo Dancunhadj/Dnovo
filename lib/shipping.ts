@@ -8,6 +8,8 @@ export const PIECE_WEIGHT_KG = 0.999;
 export const PIECES_PER_BOX = 5;
 export const boxesFor = (pieces: number) => Math.max(1, Math.ceil(pieces / PIECES_PER_BOX));
 const PIECE_BOX = { height: 20, width: 30, length: 35 };
+/** Caixa padrão da etiqueta (cm e kg). */
+export const STANDARD_BOX = { ...PIECE_BOX, weight: PIECE_WEIGHT_KG };
 /** 1 PAC, 2 SEDEX, 17 Mini Envios (Correios), 3 Jadlog, 31 Loggi. */
 const DEFAULT_SERVICES = "1,2,17,3,31";
 
@@ -23,7 +25,7 @@ function settings() {
   return {
     token,
     origin,
-    url: (process.env.SUPERFRETE_API_URL?.trim() || (sandbox ? "https://sandbox.superfrete.com" : "https://api.superfrete.com")) + "/api/v0/calculator",
+    url: (process.env.SUPERFRETE_API_URL?.trim() || (sandbox ? "https://sandbox.superfrete.com" : "https://api.superfrete.com")) + "/api/v0",
     services: process.env.SUPERFRETE_SERVICOS?.trim() || DEFAULT_SERVICES,
   };
 }
@@ -77,6 +79,61 @@ function reason(data: unknown): string {
   return typeof msg === "string" ? msg : JSON.stringify(msg ?? d).slice(0, 300);
 }
 
+/** Chama a API do SuperFrete: POST com corpo, GET sem corpo. Lança ShippingError com mensagem para a cliente. */
+export async function superfrete<T>(path: string, body?: object): Promise<T> {
+  const config = settings();
+  if (!config) throw new ShippingError("Cálculo de frete indisponível no momento.");
+  let response: Response;
+  try {
+    response = await fetch(config.url + path, {
+      method: body ? "POST" : "GET",
+      headers: {
+        Authorization: "Bearer " + config.token,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": "DNovo/1.0 (" + (process.env.SMTP_USER?.trim() || "site@dnovo.com.br") + ")",
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(10_000),
+      cache: "no-store",
+    });
+  } catch (error) {
+    console.error("[dnovo:frete] Falha ao chamar a SuperFrete.", error);
+    throw new ShippingError("Não foi possível calcular o frete agora. Tente novamente.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    console.error("[dnovo:frete] SuperFrete respondeu", path, response.status, reason(data));
+    const auth = response.status === 401 || response.status === 403;
+    throw new ShippingError(auth ? "Cálculo de frete indisponível no momento." : "Não há opções de envio para este CEP.", `HTTP ${response.status}: ${reason(data)}`.slice(0, 400));
+  }
+  return data as T;
+}
+
+type AccountUser = { firstname?: string; lastname?: string; phone?: string | null; email?: string; document?: string | null; balance?: number | string | null };
+type AccountAddress = { postal_code?: string; address?: string; number?: string; complement?: string; district?: string; city?: string; state?: string };
+export type LabelAccount = { status: "pronta" | "sem_documento" | "sem_telefone" | "sem_endereco_do_CEP_ORIGEM"; destination: Record<string, string> | null; balanceCents: number | null };
+/** Destinatário das etiquetas de quem vende: o cadastro da conta SuperFrete do D Novo, no endereço do CEP de origem. */
+export async function labelAccount(): Promise<LabelAccount> {
+  const [user, list] = await Promise.all([superfrete<AccountUser>("/user"), superfrete<{ data?: AccountAddress[] }>("/user/addresses")]);
+  const balance = user.balance === null || user.balance === undefined || user.balance === "" ? NaN : Number(user.balance);
+  const balanceCents = Number.isFinite(balance) ? Math.round(balance * 100) : null;
+  const document = onlyDigits(user.document);
+  const phone = onlyDigits(user.phone).replace(/^55(?=\d{10,11}$)/, "");
+  const place = (list.data ?? []).find((a) => onlyDigits(a.postal_code) === settings()?.origin && a.address && a.district && a.city && a.state);
+  const status = ![11, 14].includes(document.length) ? "sem_documento" : phone.length < 10 ? "sem_telefone" : !place ? "sem_endereco_do_CEP_ORIGEM" : "pronta";
+  if (status !== "pronta" || !place) return { status, destination: null, balanceCents };
+  return {
+    status, balanceCents,
+    destination: {
+      name: ([user.firstname, user.lastname].filter(Boolean).join(" ").trim() || "D Novo Brechó").slice(0, 32),
+      address: place.address!.slice(0, 50), number: (place.number || "S/N").slice(0, 10), complement: (place.complement ?? "").slice(0, 20),
+      district: place.district!.slice(0, 50), city: place.city!.slice(0, 50), state_abbr: place.state!.toUpperCase(), postal_code: onlyDigits(place.postal_code),
+      document, phone, email: user.email || "site@dnovo.com.br",
+    },
+  };
+}
+
 /** saida: do D Novo até a compradora. entrada: de quem vende até o D Novo (frete pago por quem vende). */
 export type ShippingDirection = "saida" | "entrada";
 
@@ -88,38 +145,15 @@ export async function quoteShipping(postal: string, pieces: number, direction: S
   if (customer.length !== 8) throw new ShippingError("Informe um CEP válido.");
   const quantity = Math.max(1, Math.min(50, Math.floor(pieces) || 1));
   const [from, to] = direction === "entrada" ? [customer, config.origin] : [config.origin, customer];
-  let response: Response;
-  try {
-    response = await fetch(config.url, {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + config.token,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "User-Agent": "DNovo/1.0 (" + (process.env.SMTP_USER?.trim() || "site@dnovo.com.br") + ")",
-      },
-      body: JSON.stringify({
-        from: { postal_code: from },
-        to: { postal_code: to },
-        services: config.services,
-        options: { own_hand: false, receipt: false, insurance_value: 0, use_insurance_value: false },
-        products: [{ quantity: boxesFor(quantity), weight: PIECE_WEIGHT_KG, ...PIECE_BOX }],
-      }),
-      signal: AbortSignal.timeout(10_000),
-      cache: "no-store",
-    });
-  } catch (error) {
-    console.error("[dnovo:frete] Falha ao chamar a SuperFrete.", error);
-    throw new ShippingError("Não foi possível calcular o frete agora. Tente novamente.");
-  }
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    console.error("[dnovo:frete] SuperFrete respondeu", response.status, data);
-    const auth = response.status === 401 || response.status === 403;
-    throw new ShippingError(auth ? "Cálculo de frete indisponível no momento." : "Não há opções de envio para este CEP.", `HTTP ${response.status}: ${reason(data)}`.slice(0, 400));
-  }
+  const data = await superfrete<unknown>("/calculator", {
+    from: { postal_code: from },
+    to: { postal_code: to },
+    services: config.services,
+    options: { own_hand: false, receipt: false, insurance_value: 0, use_insurance_value: false },
+    products: [{ quantity: boxesFor(quantity), weight: PIECE_WEIGHT_KG, ...PIECE_BOX }],
+  });
   const options = parseQuotes(data);
-  if (!options.length) throw new ShippingError("Não há opções de envio para este CEP.", `HTTP ${response.status}: ${reason(data)}`.slice(0, 400));
+  if (!options.length) throw new ShippingError("Não há opções de envio para este CEP.", `HTTP 200: ${reason(data)}`.slice(0, 400));
   return options;
 }
 
