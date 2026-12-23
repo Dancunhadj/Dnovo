@@ -3,9 +3,9 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 type Preview = { url: string; name: string };
 const required = [
-  { name: "photo_front", label: "Frente" },
-  { name: "photo_back", label: "Costas" },
-  { name: "photo_tag", label: "Etiqueta" },
+  { name: "photo_front", label: "Frente", optional: false },
+  { name: "photo_back", label: "Costas", optional: false },
+  { name: "photo_tag", label: "Etiqueta", optional: true },
 ] as const;
 export const maxExtraPhotos = 3;
 const extraSlots = Array.from({ length: maxExtraPhotos }, (_, i) => `photo_extra_${i}`);
@@ -29,7 +29,7 @@ async function shrink(file: File): Promise<File> {
   throw new Error("too-big");
 }
 
-/** Três fotos obrigatórias (frente, costas, etiqueta) e até 3 extras em "Enviar mais": máximo de 6 no total. */
+/** Frente e costas obrigatórias, etiqueta opcional, e até 3 extras em "Enviar mais": máximo de 6 no total. */
 export function Upload() {
   const [previews, setPreviews] = useState<Record<string, Preview | undefined>>({});
   const [busy, setBusy] = useState(0);
@@ -74,11 +74,11 @@ export function Upload() {
           return (
             <label key={slot.name} className={`photo-slot${current ? " is-filled" : ""}`}>
               <span className="photo-slot-box">
-                <input ref={(el) => { inputs.current[slot.name] = el; }} name={slot.name} data-slot={slot.name} type="file" accept={accept} required aria-label={`Foto ${slot.label.toLowerCase()}`} onChange={onPick} />
+                <input ref={(el) => { inputs.current[slot.name] = el; }} name={slot.name} data-slot={slot.name} type="file" accept={accept} required={!slot.optional} aria-label={`Foto ${slot.label.toLowerCase()}`} onChange={onPick} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {current ? <img src={current.url} alt={`${slot.label}: ${current.name}`} /> : <span className="photo-slot-plus" aria-hidden="true">+</span>}
               </span>
-              <span className="photo-slot-label">{slot.label}</span>
+              <span className="photo-slot-label">{slot.label}{slot.optional && <small> (opcional)</small>}</span>
             </label>
           );
         })}
@@ -98,7 +98,7 @@ export function Upload() {
       </div>
       {busy > 0 && <p className="muted" role="status">Preparando foto...</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <p className="muted">Frente, costas e etiqueta são obrigatórias. Em “Enviar mais” você pode incluir até 3 fotos extras, uma de cada vez.</p>
+      <p className="muted">Frente e costas são obrigatórias; a etiqueta é opcional. Em “Enviar mais” você pode incluir até 3 fotos extras, uma de cada vez.</p>
     </div>
   );
 }
