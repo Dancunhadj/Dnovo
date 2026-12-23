@@ -10,7 +10,7 @@ export type TableProduct = {
   size: string; color: string; material: string; condition: string; description: string; price: number; floor: number; mode: string; status: string; featured: boolean; free_shipping?: boolean; image: string | null;
   owner_name: string | null; owner_email: string | null;
 };
-const statusLabel: Record<string, string> = { available: "Disponível", reserved: "Reservada", sold: "Vendida", withdrawn: "Retirada" };
+const statusLabel: Record<string, string> = { available: "Disponível", reserved: "Aguardando pagamento", sold: "Vendida", withdrawn: "Retirada" };
 
 export const rowFormId = (id: string) => "row-" + id;
 
@@ -37,7 +37,7 @@ export function ProductRow({ p, back, catalog, dirty, error, othersDirty, onEdit
       <td><select form={f} name="condition" defaultValue={p.condition} aria-label="Estado">{conditions.map((c) => <option key={c}>{c}</option>)}</select></td>
       <td>
         <input form={f} name="price" defaultValue={(p.price / 100).toFixed(2).replace(".", ",")} inputMode="decimal" required readOnly={priceLocked} aria-label="Preço em reais" className="cell-price"
-          title={priceLocked ? "Preço bloqueado: peça reservada, vendida ou retirada" : p.mode === "consigned" ? "Consignada: mínimo do contrato " + (p.floor / 100).toFixed(2).replace(".", ",") + " (só o Super Admin vende abaixo)" : undefined} />
+          title={priceLocked ? "Preço bloqueado: peça aguardando pagamento, vendida ou retirada" : p.mode === "consigned" ? "Consignada: mínimo do contrato " + (p.floor / 100).toFixed(2).replace(".", ",") + " (só o Super Admin vende abaixo)" : undefined} />
       </td>
       <td className="cell-center"><input form={f} type="checkbox" name="featured" defaultChecked={p.featured} aria-label="Destaque" /></td>
       <td className="cell-center"><input form={f} type="checkbox" name="free_shipping" defaultChecked={Boolean(p.free_shipping)} aria-label="Frete grátis (promoção)" /></td>

@@ -16,7 +16,7 @@ import {
   genders,
 } from "../../domain/rules";
 import { formatBpsPercent } from "../../lib/money";
-import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, hideDemoSql, PRODUCT_SELECT, SHOPPABLE_SQL, releaseExpiredReservations, renewCartHolds, type Order, type Product } from "../../lib/shop";
+import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, hideDemoSql, PRODUCT_SELECT, SHOPPABLE_SQL, STAFF_STATUS_SQL, releaseExpiredReservations, renewCartHolds, type Order, type Product } from "../../lib/shop";
 import { brandLogoVersions } from "../../lib/brands";
 import { getCatalog } from "../../lib/catalog";
 import { BrandLogo } from "../brand-logo";
@@ -137,8 +137,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
     if(actor.role==="cliente") notFound();
     const canPieces=["review","receive","inspect","publish"].some(p=>permitted(actor,p));
     const canOrders=["orders","ship","finance"].some(p=>permitted(actor,p));
+    await releaseExpiredReservations();
     const [pieces,orders,stats,commissions]=await Promise.all([
-      canPieces?rows<Submission&{image:string|null}>("SELECT s.id,s.status,s.name,s.brand,(SELECT concat('/api/fotos/',f.id) FROM photos f WHERE f.submission_id=s.id ORDER BY CASE WHEN f.stage='submission' THEN 0 ELSE 1 END,f.position LIMIT 1) image FROM submissions s ORDER BY s.created_at DESC LIMIT 100"):[],
+      canPieces?rows<Submission&{image:string|null}>(`SELECT s.id,${STAFF_STATUS_SQL} status,s.name,s.brand,(SELECT concat('/api/fotos/',f.id) FROM photos f WHERE f.submission_id=s.id ORDER BY CASE WHEN f.stage='submission' THEN 0 ELSE 1 END,f.position LIMIT 1) image FROM submissions s ORDER BY s.created_at DESC LIMIT 100`):[],
       canOrders?rows<Order>("SELECT id,status,subtotal,created_at FROM orders ORDER BY created_at DESC LIMIT 100"):[],
       one<{own:number;consigned:number;sold:number}>(`SELECT count(*) FILTER(WHERE mode='own' AND status='available')::int own,count(*) FILTER(WHERE mode='consigned' AND status='available')::int consigned,count(*) FILTER(WHERE status='sold')::int sold FROM products`),
       permitted(actor,"finance")?pendingCommissions():{count:0,total:0},
