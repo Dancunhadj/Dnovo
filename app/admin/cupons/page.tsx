@@ -18,7 +18,7 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
   return (
     <div className="wrap page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle kicker="PROMOÇÕES" title="Cupons de desconto">
+      <PageTitle title="Cupons de desconto">
         <p>Crie códigos de desconto para a cliente digitar no checkout. O desconto vale para as peças, para o frete ou para os dois (frete grátis = frete com 100%). Cada cliente usa o mesmo cupom uma vez.</p>
       </PageTitle>
       <Notice query={query} />

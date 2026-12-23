@@ -18,7 +18,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
   return (
     <div className="wrap page admin-table-page">
       <TextLink href="/admin">Painel administrativo</TextLink>
-      <PageTitle kicker="ADMINISTRAÇÃO" title="Usuários"><p>Cadastre a equipe em poucos segundos. A pessoa recebe por e-mail o link para criar a própria senha.</p></PageTitle>
+      <PageTitle title="Usuários"><p>Cadastre a equipe em poucos segundos. A pessoa recebe por e-mail o link para criar a própria senha.</p></PageTitle>
       <Notice query={query} />
       <form className="panel admin-table-filters member-form" action={createMemberAction}>
         <label>Nível<select name="role" defaultValue="atendimento" required>{allowed.map((r) => <option key={r} value={r}>{roleNames[r]}</option>)}</select></label>

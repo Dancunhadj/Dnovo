@@ -98,27 +98,6 @@ export default async function ProductPage({ params, searchParams }: Params) {
               </span>
             </div>
           ) : null}
-          <p>{item.description}</p>
-          <dl className="spec-grid">
-            {[
-              ["Categoria", item.category],
-              ["Item", item.item],
-              ["Gênero", item.gender],
-              ["Faixa", item.age_group],
-              ["Tamanho", item.size],
-              ...listMeasures(submission?.details),
-              ["Cor", item.color],
-              ["Material", item.material],
-              ["Conservação", item.condition],
-              ["Código", item.sku],
-            ].filter(([k, v]) => v || !["Item", "Gênero", "Faixa"].includes(k)).map(([k, v]) => (
-              <div className="spec-tile" key={k}>
-                <dt>{k}</dt>
-                <dd>{v || "Não informado"}</dd>
-              </div>
-            ))}
-          </dl>
-          {item.demo && <p className="muted">Peça demonstrativa · imagem ilustrativa</p>}
           {hold && heldByOther && (
             <p className="notice">Esta peça está no carrinho de outra cliente. Ela volta a ficar disponível em até {hold.minutes} min.</p>
           )}
@@ -151,6 +130,27 @@ export default async function ProductPage({ params, searchParams }: Params) {
               <Truck size={16} aria-hidden="true" /> Envio para todo o Brasil · <Link href="/devolucoes">Trocas e devoluções</Link>
             </span>
           </div>
+          <p>{item.description}</p>
+          <dl className="spec-grid">
+            {[
+              ["Categoria", item.category],
+              ["Item", item.item],
+              ["Gênero", item.gender],
+              ["Faixa", item.age_group],
+              ["Tamanho", item.size],
+              ...listMeasures(submission?.details),
+              ["Cor", item.color],
+              ["Material", item.material],
+              ["Conservação", item.condition],
+              ["Código", item.sku],
+            ].filter(([k, v]) => v || !["Item", "Gênero", "Faixa"].includes(k)).map(([k, v]) => (
+              <div className="spec-tile" key={k}>
+                <dt>{k}</dt>
+                <dd>{v || "Não informado"}</dd>
+              </div>
+            ))}
+          </dl>
+          {item.demo && <p className="muted">Peça demonstrativa · imagem ilustrativa</p>}
         </section>
       </div>
       {canBuy && (
