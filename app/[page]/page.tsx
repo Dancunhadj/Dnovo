@@ -25,13 +25,14 @@ import { authenticate, changePassword, checkout, logout, productAction, requestP
 import { ProfileFields } from "../profile-fields";
 import { CheckoutShipping } from "../shipping-calculator";
 import { readProfile } from "../../domain/customer";
-import { Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } from "../ui";
+import { categoryLinks, Empty, Notice, PageTitle, PieceImage, ProductCard, Status, TextLink } from "../ui";
 import { CartTimer } from "../cart-timer";
 import { PasswordInput } from "../password-input";
 import { SubmitButton } from "../submit-button";
 import { PieceWizard } from "../piece-wizard";
 import { FiltersToggle } from "../filters-toggle";
-import { Bell } from "lucide-react";
+import { SortSelect } from "../sort-select";
+import { Bell, X } from "lucide-react";
 import { pendingCommissions } from "../../lib/commissions";
 
 const catalog:Record<string,string>={comprar:"Comprar",busca:"Busca",novidades:"Novidades",roupas:"Roupas",bolsas:"Bolsas",calcados:"Calçados",acessorios:"Acessórios",ofertas:"Ofertas",selecoes:"Seleções da curadoria"};
@@ -172,37 +173,54 @@ async function Catalog({page,query}:{page:string;query:Record<string,string|unde
   const batches=Math.min(100,Math.max(1,Math.floor(Number(query.pagina)||1)));
   const limit=batches*12;
   await releaseExpiredReservations();
-  const [products,config]=await Promise.all([
-    rows<Product>(`${PRODUCT_SELECT} WHERE p.status='available' AND ${hideDemoSql()} AND ${NOT_IN_CART_HOLD_SQL} AND ($1='' OR p.category=$1) AND ($2='' OR p.name ILIKE '%'||$2||'%' OR p.brand ILIKE '%'||$2||'%' OR p.description ILIKE '%'||$2||'%')
+  const where=`WHERE p.status='available' AND ${hideDemoSql()} AND ${NOT_IN_CART_HOLD_SQL} AND ($1='' OR p.category=$1) AND ($2='' OR p.name ILIKE '%'||$2||'%' OR p.brand ILIKE '%'||$2||'%' OR p.description ILIKE '%'||$2||'%')
       AND ($3='' OR p.brand=$3) AND ($4='' OR p.condition=$4) AND ($5='' OR p.size ILIKE $5) AND ($6='' OR p.color ILIKE $6) AND ($7='' OR p.material ILIKE $7)
       AND (NOT $8::boolean OR p.price<p.initial_price) AND (NOT $9::boolean OR p.featured)
       AND ($10::integer=0 OR p.price >= $10) AND ($11::integer=0 OR p.price <= $11)
-      AND ($13='' OR p.gender=$13 OR ($13<>'Unissex' AND p.gender='Unissex')) AND ($14='' OR p.age_group=$14) AND ($15='' OR p.item=$15)
-      ORDER BY ${ordering},p.id LIMIT $12`,
-      [category,term,query.marca??"",query.estado??"",query.tamanho??"",query.cor??"",query.material??"",page==="ofertas",page==="selecoes",priceFilter(query.min),priceFilter(query.max),limit+1,gender,ageGroup,itemFilter]),
+      AND ($12='' OR p.gender=$12 OR ($12<>'Unissex' AND p.gender='Unissex')) AND ($13='' OR p.age_group=$13) AND ($14='' OR p.item=$14)`;
+  const filters=[category,term,query.marca??"",query.estado??"",query.tamanho??"",query.cor??"",query.material??"",page==="ofertas",page==="selecoes",priceFilter(query.min),priceFilter(query.max),gender,ageGroup,itemFilter];
+  const available=`status='available' AND ${hideDemoSql("")}`;
+  const [products,counted,brandOptions,sizes,config]=await Promise.all([
+    rows<Product>(`${PRODUCT_SELECT} ${where} ORDER BY ${ordering},p.id LIMIT $15`,[...filters,limit+1]),
+    one<{total:number}>(`SELECT count(*)::int total FROM products p ${where}`,filters),
+    rows<{value:string}>(`SELECT DISTINCT brand value FROM products WHERE ${available} ORDER BY 1`),
+    rows<{value:string}>(`SELECT DISTINCT size value FROM products WHERE ${available} AND size<>'' ORDER BY 1`),
     commercial(),
   ]);
+  const total=counted?.total??0;
   const visibleProducts=products.slice(0,limit);
-  const link=(n:number)=>"/"+page+"?"+new URLSearchParams({...Object.fromEntries(Object.entries(query).filter((entry):entry is [string,string]=>typeof entry[1]==="string")) ,pagina:String(n)});
-  const hasAdvancedFilters=Boolean(query.item||query.faixa||query.marca||query.estado||query.tamanho||query.cor||query.material||query.min||query.max);
-  const activeFilters=[query.categoria,query.genero,query.item,query.faixa,term,query.marca,query.estado,query.tamanho,query.cor,query.material,query.min,query.max,query.ordem&&query.ordem!=="recentes"?query.ordem:""].filter(Boolean).length;
-  const hasAnyFilter=Boolean(term||query.categoria||query.genero||hasAdvancedFilters||(query.ordem&&query.ordem!=="recentes"));
-  return <div className="wrap page"><PageTitle kicker="O ACERVO" title={catalog[page]}><p>Explore peças únicas, selecionadas e inspecionadas fisicamente pela curadoria D Novo.</p></PageTitle><Notice query={query}/>
-    <FiltersToggle active={activeFilters}><search className="filters-panel"><form><div className="filters-primary"><label>Busca<input name="q" type="search" defaultValue={term} placeholder="Peça ou marca"/></label>
-      <label>Categoria<select name="categoria" defaultValue={category}><option value="">Todas</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+  const params=Object.fromEntries(Object.entries(query).filter((entry):entry is [string,string]=>typeof entry[1]==="string"&&entry[1]!==""&&!["pagina","erro","ok"].includes(entry[0])));
+  const href=(changes:Record<string,string>)=>{const next=new URLSearchParams({...params,...changes});for(const key of [...next.keys()]) if(!next.get(key)) next.delete(key);const text=next.toString();return "/"+page+(text?"?"+text:"");};
+  const labels:Record<string,string>={q:"Busca",categoria:"Categoria",genero:"Gênero",item:"Item",faixa:"Faixa",marca:"Marca",estado:"Conservação",tamanho:"Tamanho",cor:"Cor",material:"Material",min:"A partir de R$",max:"Até R$"};
+  const applied=Object.keys(labels).filter(key=>params[key]);
+  const panelFilters=applied.filter(key=>key!=="q").length;
+  const moreOpen=Boolean(query.item||query.faixa||query.cor||query.material);
+  const choices=(options:{value:string}[],current?:string)=>[...new Set([...(current?[current]:[]),...options.map(o=>o.value)])];
+  const tabs:[string,string][]=[["Tudo","comprar"],...categoryLinks as [string,string][]];
+  const carry=new URLSearchParams(Object.entries(params).filter(([key])=>["q","genero","ordem"].includes(key))).toString();
+  return <div className="wrap page catalog-page"><PageTitle title={term&&page==="busca"?`Resultados para “${term}”`:catalog[page]}><p>{total===1?"1 peça única disponível":`${total} peças únicas disponíveis`}</p></PageTitle><Notice query={query}/>
+    <nav className="category-tabs" aria-label="Filtrar por categoria">{tabs.map(([name,slug])=>{const current=slug==="comprar"?!category&&page!=="ofertas"&&page!=="novidades":category===name;return <Link key={slug} href={"/"+slug+(carry?"?"+carry:"")} aria-current={current?"page":undefined}>{name}</Link>;})}</nav>
+    <div className="catalog-layout">
+    <FiltersToggle active={panelFilters}><search className="filters-panel"><form className="stack">{term&&<input type="hidden" name="q" value={term}/>}{query.ordem&&<input type="hidden" name="ordem" value={query.ordem}/>}
+      {!categories.includes(catalog[page])&&<label>Categoria<select name="categoria" defaultValue={category}><option value="">Todas</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>}
       <label>Gênero<select name="genero" defaultValue={gender}><option value="">Todos</option>{genders.map(g=><option key={g}>{g}</option>)}</select></label>
-      <label>Ordenar<select name="ordem" defaultValue={sort}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option><option value="desconto">Maior desconto</option></select></label>
-      <div className="inline"><button className="button primary">Filtrar</button>{hasAnyFilter&&<Link className="text-link" href={"/"+page}>Limpar filtros</Link>}</div></div>
-      <details className="filters-more" open={hasAdvancedFilters}><summary>Mais filtros (item, faixa, marca, conservação, tamanho e preço)</summary><div className="filters-more-grid">
+      <label>Tamanho<select name="tamanho" defaultValue={query.tamanho??""}><option value="">Todos</option>{choices(sizes,query.tamanho).map(v=><option key={v}>{v}</option>)}</select></label>
+      <label>Marca<select name="marca" defaultValue={query.marca??""}><option value="">Todas</option>{choices(brandOptions,query.marca).map(v=><option key={v}>{v}</option>)}</select></label>
+      <label>Conservação<select name="estado" defaultValue={query.estado??""}><option value="">Todas</option>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
+      <fieldset className="price-range"><legend>Preço em R$</legend><input name="min" type="number" min={0} inputMode="numeric" placeholder="De" aria-label="Preço mínimo em R$" defaultValue={query.min}/><input name="max" type="number" min={0} inputMode="numeric" placeholder="Até" aria-label="Preço máximo em R$" defaultValue={query.max}/></fieldset>
+      <details className="filters-more" open={moreOpen}><summary>Item, faixa, cor e material</summary><div className="stack">
         <label>Item<select name="item" defaultValue={itemFilter}><option value="">Todos os itens</option>{(category?[category]:categories).map(c=><optgroup key={c} label={c}>{taxonomy.items[c]?.map(i=><option key={c+i} value={i}>{i}</option>)}</optgroup>)}</select></label>
         <label>Faixa<select name="faixa" defaultValue={ageGroup}><option value="">Adulto e infantil</option>{ageGroups.map(a=><option key={a}>{a}</option>)}</select></label>
-        <label>Conservação<select name="estado" defaultValue={query.estado??""}><option value="">Todos os estados</option>{conditions.map(c=><option key={c}>{c}</option>)}</select></label>
-        <label>Marca<input name="marca" defaultValue={query.marca} placeholder="Ex: Andrea Bogosian"/></label>
-        {[["tamanho","Tamanho"],["cor","Cor"],["material","Material"],["min","Preço mínimo em R$"],["max","Preço máximo em R$"]].map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={query[key]} type={["min","max"].includes(key)?"number":"text"} min={0}/></label>)}
-      </div></details></form></search></FiltersToggle>
-    {visibleProducts.some(p=>p.demo)&&<p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
-    {visibleProducts.length?<div className="product-grid">{visibleProducts.map(item=><ProductCard key={item.id} item={item} back={"/"+page} coinConfig={config}/>)}</div>:<Empty>Nenhuma peça corresponde aos filtros.</Empty>}
-    {products.length>limit&&<div className="pager load-more"><Link className="button primary" href={link(batches+1)} scroll={false}>Ver mais</Link></div>}
+        <label>Cor<input name="cor" defaultValue={query.cor}/></label><label>Material<input name="material" defaultValue={query.material}/></label>
+      </div></details>
+      <button className="button primary">Filtrar</button></form></search></FiltersToggle>
+    <div className="catalog-results">
+      <div className="catalog-toolbar"><SortSelect value={sort}/></div>
+      {applied.length>0&&<div className="applied-filters" aria-label="Filtros aplicados">{applied.map(key=><Link key={key} href={href({[key]:""})} aria-label={`Remover filtro ${labels[key]}: ${params[key]}`}>{["min","max"].includes(key)?labels[key]+" ":""}{params[key]}<X size={14} aria-hidden="true"/></Link>)}<Link className="text-link" href={"/"+(page==="busca"?"comprar":page)}>Limpar filtros</Link></div>}
+      {visibleProducts.some(p=>p.demo)&&<p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
+      {visibleProducts.length?<div className="product-grid">{visibleProducts.map(item=><ProductCard key={item.id} item={item} back={"/"+page} coinConfig={config}/>)}</div>:<><Empty>Nenhuma peça corresponde aos filtros.</Empty><p><TextLink href="/comprar">Ver todo o acervo</TextLink></p></>}
+      {products.length>limit&&<div className="pager load-more"><Link className="button primary" href={href({pagina:String(batches+1)})} scroll={false}>Ver mais</Link></div>}
+    </div></div>
   </div>;
 }
 function priceFilter(input?:string) {const price=Number(input??0);return Number.isFinite(price)&&price>0?Math.min(100000000,Math.round(price*100)):0;}

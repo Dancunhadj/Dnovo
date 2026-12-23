@@ -6,8 +6,9 @@ import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, releaseExpiredReserv
 import { commercial } from "../lib/workflow";
 import { brandLogoVersions } from "../lib/brands";
 import { BrandLogo } from "./brand-logo";
+import { BrandMark } from "./brand-mark";
 import { subscribe } from "./actions";
-import { categoryLinks, Notice, ProductCard, slogan, TextLink } from "./ui";
+import { categoryLinks, Notice, PieceImage, ProductCard, slogan, TextLink } from "./ui";
 
 export const dynamic = "force-dynamic";
 
@@ -42,9 +43,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       <section className="wrap hero-section">
         <div className="hero-modern">
           <div className="hero-modern-copy">
-            <p className="pill-kicker">
-              <span className="pill-dot" aria-hidden="true" /> BRECHÓ PREMIUM ONLINE
-            </p>
             <h1>
               {slogan === "O extraordinário merece uma nova história." ? (
                 <>
@@ -55,7 +53,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               )}
             </h1>
             <p className="hero-copy">
-              Peças únicas, selecionadas e inspecionadas fisicamente pela curadoria D Novo. Autenticidade, transparência e estilo que atravessa o tempo.
+              Peças únicas, selecionadas e inspecionadas fisicamente pela curadoria D Novo.
             </p>
             <div className="hero-links">
               <Link className="button primary" href="/comprar">
@@ -64,20 +62,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               <Link className="button" href="/venda">
                 Vender minhas peças
               </Link>
-            </div>
-            <div className="hero-stats">
-              <div>
-                <strong>100%</strong>
-                <span>Inspeção física real</span>
-              </div>
-              <div>
-                <strong>4 opções</strong>
-                <span>De proposta comercial</span>
-              </div>
-              <div>
-                <strong>Preço fixo</strong>
-                <span>Sem leilão ou chat</span>
-              </div>
             </div>
           </div>
 
@@ -90,10 +74,112 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               priority
               sizes="(max-width: 950px) 100vw, 48vw"
             />
-            <span className="hero-edition">CURADORIA ATUAL</span>
             <span className="hero-badge">
               <ShieldCheck size={16} aria-hidden="true" /> Curadoria presencial · 100% peças únicas
             </span>
+          </div>
+        </div>
+      </section>
+
+      <nav className="wrap category-shortcuts" aria-label="Comprar por categoria">
+        {categoryLinks.map(([name, slug]) => {
+          const cover = products.find((item) => item.category === name && item.image)?.image;
+          return (
+            <Link href={"/" + slug} key={slug}>
+              <span className="category-cover">
+                {cover ? <PieceImage src={cover} name="" sizes="120px" /> : <BrandMark size={34} />}
+              </span>
+              <span>
+                <strong>{name}</strong>
+                <small>{categorySubtitles[slug]}</small>
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <section className="wrap section home-new">
+        <Notice query={query} />
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">RECÉM-CHEGADAS</p>
+            <h2>Novidades da curadoria</h2>
+          </div>
+          <TextLink href="/novidades">Ver todas as novidades</TextLink>
+        </div>
+        {visibleProducts.length ? (
+          <div className={batches === 1 ? "product-grid home-grid-compact" : "product-grid"}>
+            {visibleProducts.map((item) => (
+              <ProductCard key={item.id} item={item} back="/" coinConfig={config} />
+            ))}
+          </div>
+        ) : (
+          <p>Nenhuma peça disponível no momento.</p>
+        )}
+        {batches === 1 && (
+          <div className="pager load-more mobile-only">
+            <Link className="button primary" href="/novidades">
+              Ver todas as novidades
+            </Link>
+          </div>
+        )}
+        {products.length > limit && (
+          <div className={batches === 1 ? "pager load-more desktop-only" : "pager load-more"}>
+            <Link className="button primary" href={"/?lote=" + (batches + 1)} scroll={false}>
+              Ver mais
+            </Link>
+          </div>
+        )}
+        {visibleProducts.some((p) => p.demo) && <p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
+      </section>
+
+      <section className="wrap coin-banner-section" aria-label="Comunidade DNovoCoin">
+        <div className="coin-banner">
+          <div className="coin-banner-copy">
+            <span className="coin-banner-kicker">
+              <Coins size={15} aria-hidden="true" /> DNOVOCOIN · MOEDA DA COMUNIDADE
+            </span>
+            <h2>Troque as roupas que você já não usa por DNovoCoin</h2>
+            <p>
+              Nesse mês de lançamento receba 10% de bônus sobre o valor da troca em DNovoCoin. Depois, use seu saldo para comprar outras peças com 10% de desconto.
+            </p>
+            <p>Todas as peças têm preços em reais e em DNovoCoin.</p>
+          </div>
+          <div className="coin-banner-actions">
+            <Link className="button button-gold" href="/venda">
+              Trocar minhas peças <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="wrap section-tight">
+        <div className="seller-modern">
+          <div className="split">
+            <div>
+              <p className="eyebrow seller-eyebrow">COMPRE OU CONSIGNE CONOSCO</p>
+              <h2>Abra espaço para novas histórias.</h2>
+              <p>
+                Envie fotos das suas peças. Apresentamos opções de compra direta e consignação antes que você envie qualquer item — sem intermediação direta entre usuários.
+              </p>
+              <div className="seller-cta">
+                <Link className="button button-gold" href="/venda">
+                  Enviar minhas peças <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="seller-steps">
+              {sellerSteps.map(([num, title, desc]) => (
+                <div className="seller-step" key={num}>
+                  <span className="seller-step-num">{num}</span>
+                  <div>
+                    <strong>{title}</strong>
+                    <p>{desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -133,118 +219,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <div>
             <strong>Compra direta ou consignação</strong>
             <small>Proposta comercial enviada antes do frete</small>
-          </div>
-        </div>
-      </section>
-
-      <section className="wrap coin-banner-section" aria-label="Comunidade DNovoCoin">
-        <div className="coin-banner">
-          <div className="coin-banner-copy">
-            <span className="coin-banner-kicker">
-              <Coins size={15} aria-hidden="true" /> DNOVOCOIN · MOEDA DA COMUNIDADE
-            </span>
-            <h2>Troque as roupas que você já não usa por DNovoCoin</h2>
-            <p>
-              Nesse mês de lançamento receba 10% de bônus sobre o valor da troca em DNovoCoin. Depois, use seu saldo para comprar outras peças com 10% de desconto.
-            </p>
-            <p>Todas as peças têm preços em reais e em DNovoCoin.</p>
-          </div>
-          <div className="coin-banner-actions">
-            <Link className="button button-gold" href="/venda">
-              Trocar minhas peças <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <section className="wrap section home-new">
-        <Notice query={query} />
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">RECÉM-CHEGADAS</p>
-            <h2>Novidades da curadoria</h2>
-          </div>
-          <TextLink href="/novidades">Ver todas as novidades</TextLink>
-        </div>
-        {visibleProducts.length ? (
-          <div className={batches === 1 ? "product-grid home-grid-compact" : "product-grid"}>
-            {visibleProducts.map((item) => (
-              <ProductCard key={item.id} item={item} back="/" coinConfig={config} />
-            ))}
-          </div>
-        ) : (
-          <p>Nenhuma peça disponível no momento.</p>
-        )}
-        {batches === 1 && (
-          <div className="pager load-more mobile-only">
-            <Link className="button primary" href="/novidades">
-              Ver todas as novidades
-            </Link>
-          </div>
-        )}
-        {products.length > limit && (
-          <div className={batches === 1 ? "pager load-more desktop-only" : "pager load-more"}>
-            <Link className="button primary" href={"/?lote=" + (batches + 1)} scroll={false}>
-              Ver mais
-            </Link>
-          </div>
-        )}
-        {visibleProducts.some((p) => p.demo) && <p className="muted demo-note">Acervo demonstrativo · imagens ilustrativas</p>}
-      </section>
-
-      <section className="wrap section categories home-categories">
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">EXPLORE POR CATEGORIA</p>
-            <h2>Encontre sua próxima peça</h2>
-          </div>
-          <TextLink href="/comprar">Ver acervo completo</TextLink>
-        </div>
-        <div className="bento-categories">
-          {categoryLinks.map(([name, slug], index) => (
-            <Link href={"/" + slug} key={slug} className={`bento-card bento-card-${index}`}>
-              <span className="bento-index">0{index + 1}</span>
-              <span className="bento-footer">
-                <span>
-                  <strong>{name}</strong>
-                  <small className="category-sub">{categorySubtitles[slug]}</small>
-                </span>
-                <span className="arrow-circle" aria-hidden="true">
-                  <ArrowRight size={18} />
-                </span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="wrap section-tight">
-        <div className="seller-modern">
-          <div className="split">
-            <div>
-              <p className="eyebrow seller-eyebrow">COMPRE OU CONSIGNE CONOSCO</p>
-              <h2>Abra espaço para novas histórias.</h2>
-              <p>
-                Envie fotos das suas peças. Apresentamos opções de compra direta e consignação antes que você envie qualquer item — sem intermediação direta entre usuários.
-              </p>
-              <div className="seller-cta">
-                <Link className="button button-gold" href="/venda">
-                  Enviar minhas peças <ArrowRight size={17} aria-hidden="true" />
-                </Link>
-              </div>
-            </div>
-
-            <div className="seller-steps">
-              {sellerSteps.map(([num, title, desc]) => (
-                <div className="seller-step" key={num}>
-                  <span className="seller-step-num">{num}</span>
-                  <div>
-                    <strong>{title}</strong>
-                    <p>{desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       </section>
