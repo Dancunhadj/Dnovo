@@ -4,7 +4,7 @@ import { z } from "zod";
 import { currentUser, permitted } from "../../../lib/auth";
 import { one, rows } from "../../../lib/db";
 import { commercial, latestInspection, latestProposal, type Submission } from "../../../lib/workflow";
-import { STAFF_STATUS_SQL, releaseExpiredReservations } from "../../../lib/shop";
+import { OWNER_STATUS_SQL, STAFF_STATUS_SQL, releaseExpiredReservations } from "../../../lib/shop";
 import { listCashbackPromotions } from "../../../lib/cashback";
 import { brl, centsToCoins, date, describeDepreciationCurve, dnovoCoinFromPrice, formatCoins, options, share, statusNames } from "../../../domain/rules";
 import { listMeasures } from "../../../domain/measures";
@@ -24,11 +24,10 @@ export default async function Piece({params,searchParams}:{params:Promise<{id:st
   const owner=item?.owner_id===actor.id;
   if(!item||(!owner&&!["review","receive","inspect","publish"].some(p=>permitted(actor,p)))) notFound();
   // A equipe vê a situação do anúncio (aguardando pagamento, vendida); a cliente continua vendo a etapa da peça.
-  let shownStatus=item.status;
-  if(actor.role!=="cliente") {
-    await releaseExpiredReservations();
-    shownStatus=(await one<{status:string}>(`SELECT ${STAFF_STATUS_SQL} status FROM submissions s WHERE s.id=$1`,[id]))?.status??item.status;
-  }
+  // Peça excluída aparece como "Excluída" para as duas.
+  const staff=actor.role!=="cliente";
+  if(staff) await releaseExpiredReservations();
+  const shownStatus=(await one<{status:string}>(`SELECT ${staff?STAFF_STATUS_SQL:OWNER_STATUS_SQL} status FROM submissions s WHERE s.id=$1`,[id]))?.status??item.status;
   const [proposal,inspection,photos,timeline,brand,product,config,cashbackPromos]=await Promise.all([
     latestProposal(id),latestInspection(id),rows<{id:string;stage:string}>("SELECT id,stage FROM photos WHERE submission_id=$1 ORDER BY position",[id]),
     rows<{action:string;created_at:string}>("SELECT action,created_at FROM audit WHERE entity_id=$1 ORDER BY created_at",[id]),

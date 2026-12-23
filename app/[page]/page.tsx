@@ -16,7 +16,7 @@ import {
   genders,
 } from "../../domain/rules";
 import { formatBpsPercent } from "../../lib/money";
-import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, hideDemoSql, PRODUCT_SELECT, SHOPPABLE_SQL, STAFF_STATUS_SQL, releaseExpiredReservations, renewCartHolds, type Order, type Product } from "../../lib/shop";
+import { CART_HOLD_MINUTES, NOT_IN_CART_HOLD_SQL, hideDemoSql, OWNER_STATUS_SQL, PRODUCT_SELECT, SHOPPABLE_SQL, STAFF_STATUS_SQL, releaseExpiredReservations, renewCartHolds, type Order, type Product } from "../../lib/shop";
 import { brandLogoVersions } from "../../lib/brands";
 import { getCatalog } from "../../lib/catalog";
 import { BrandLogo } from "../brand-logo";
@@ -153,7 +153,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page:s
       {canOrders&&<section className="panel" id="pedidos"><h3>Pedidos e repasses</h3>{orders.length?orders.map(o=><div className="row" key={o.id}><Link href={"/pedidos/"+o.id}>#{o.id.slice(0,8)} · {date(o.created_at)} · {brl(o.subtotal)}</Link><Status value={o.status}/></div>):<Empty>Nenhum pedido registrado.</Empty>}</section>}
     </div></div></div>;
   }
-  const [pieces,orders,wallet,ficha]=await Promise.all([rows<Submission>("SELECT id,name,status,brand FROM submissions WHERE owner_id=$1 AND NOT house ORDER BY created_at DESC",[actor.id]),rows<Order>("SELECT id,status,subtotal,created_at FROM orders WHERE user_id=$1 ORDER BY created_at DESC",[actor.id]),balances(actor.id),one<{profile:unknown}>("SELECT profile FROM users WHERE id=$1",[actor.id])]);
+  const [pieces,orders,wallet,ficha]=await Promise.all([rows<Submission>(`SELECT s.id,s.name,${OWNER_STATUS_SQL} status,s.brand FROM submissions s WHERE s.owner_id=$1 AND NOT s.house ORDER BY s.created_at DESC`,[actor.id]),rows<Order>("SELECT id,status,subtotal,created_at FROM orders WHERE user_id=$1 ORDER BY created_at DESC",[actor.id]),balances(actor.id),one<{profile:unknown}>("SELECT profile FROM users WHERE id=$1",[actor.id])]);
   return <div className="wrap page"><PageTitle kicker="MINHA CONTA" title={"Olá, "+actor.name.split(" ")[0]}><p>Acompanhe suas peças, pedidos e valores.</p></PageTitle><div className="account-layout">
     <nav className="side" aria-label="Minha conta"><Link href="/meus-dados">Meus dados</Link><a href="#pecas">Minhas peças</a><a href="#compras">Minhas compras</a><Link href="/cadastrar-peca">Cadastrar peça</Link><Link href="/envios">Meus envios</Link><Link href="/liquidacoes">Autorizações de liquidação</Link><Link href="/carteira">Minha carteira</Link><Link href="/favoritos">Favoritos</Link>{actor.role!=="cliente"&&<Link href="/admin">Painel administrativo</Link>}<form action={logout}><button className="button">Sair</button></form></nav>
     <div>{!readProfile(ficha?.profile).cpf&&<p className="notice"><span>Complete sua ficha (estilo, marcas preferidas e endereço) para receber sugestões do seu jeito.</span> <Link className="text-link" href="/meus-dados">Completar meus dados</Link></p>}<div className="metrics">{[["Peças cadastradas",pieces.length],["Saldo disponível",brl(wallet.financial??0)],["Valores pendentes",brl(wallet.pending??0)]].map(([name,value])=><div className="panel" key={name}>{name}<strong>{value}</strong></div>)}</div>
