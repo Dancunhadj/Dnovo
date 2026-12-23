@@ -3,15 +3,19 @@ import { useEffect, useRef, useState, useTransition, type FormEvent, type Keyboa
 import { ageGroups, conditions, genders, pieceOrigins } from "../domain/rules";
 import type { Catalog } from "../lib/catalog";
 import { clothingSizes, shoeSizes } from "../domain/customer";
+import { measures } from "../domain/measures";
+import { MeasureFields } from "./measure-fields";
 import { Upload } from "./upload";
 
 type Step = { id: string; title: string; hint?: string; optional?: boolean; render: () => ReactNode };
 
 const summaryLabels: [string, string][] = [
   ["origin", "Origem"], ["name", "Nome"], ["gender", "Gênero"], ["age_group", "Faixa"], ["category", "Categoria"], ["item", "Item"],
-  ["brand", "Marca"], ["size", "Tamanho"], ["color", "Cor"], ["material", "Material"], ["condition", "Conservação"],
+  ["brand", "Marca"], ["size", "Tamanho"], ...measures.map(({ key, label }): [string, string] => [key, label]), ["color", "Cor"], ["material", "Material"], ["condition", "Conservação"],
   ["usage", "Tempo de uso"], ["documents", "Etiquetas e documentos"], ["description", "Descrição"], ["defects", "Defeitos"], ["price", "Preço de venda (R$)"], ["cost", "Custo (R$)"],
 ];
+/** As medidas dividem uma única etapa; os outros campos têm a etapa com o próprio nome. */
+const stepOf = (key: string) => key.startsWith("measure_") ? "measures" : key;
 
 function Choices({ name, options, value, onPick }: { name: string; options: readonly string[]; value?: string; onPick?: (v: string) => void }) {
   return (
@@ -49,6 +53,7 @@ export function PieceWizard({ action, catalog, staff = false, startHouse = false
     { id: "item", title: "E qual o tipo de item?", hint: category ? `Itens de ${category}.` : undefined, render: () => <div key={category}><Choices name="item" options={items} /></div> },
     { id: "brand", title: "Qual a marca?", hint: "Se não souber, escreva “Não sei”.", render: () => <input name="brand" aria-label="Marca" required autoComplete="off" /> },
     { id: "size", title: "Qual o tamanho?", hint: "Use o que está na etiqueta. Se não houver, escreva “Único”.", render: () => <><input name="size" aria-label="Tamanho" required list="wizard-sizes" autoComplete="off" /><datalist id="wizard-sizes">{sizes.map((s) => <option key={s} value={s} />)}</datalist></> },
+    { id: "measures", title: "Quais as medidas da peça?", optional: true, hint: "Preencha só as que souber. Meça com a peça esticada sobre uma superfície plana.", render: () => <div className="wizard-measures"><MeasureFields /></div> },
     { id: "color", title: "Qual a cor predominante?", render: () => <input name="color" aria-label="Cor" required autoComplete="off" /> },
     { id: "material", title: "De que material ela é feita?", hint: "Ex.: couro, linho, seda. Se não souber, escreva “Não sei”.", render: () => <input name="material" aria-label="Material" required autoComplete="off" /> },
     { id: "condition", title: "Como está a conservação?", render: () => <Choices name="condition" options={conditions} /> },
@@ -98,7 +103,7 @@ export function PieceWizard({ action, catalog, staff = false, startHouse = false
     if (index >= last || !validStep(index)) return;
     if (index + 1 === last && form.current) {
       const data = new FormData(form.current);
-      setSummary(summaryLabels.filter(([key]) => steps.some((s) => s.id === key)).map(([key, label]) => [label, String(data.get(key) ?? "").trim(), steps.findIndex((s) => s.id === key)]));
+      setSummary(summaryLabels.filter(([key]) => steps.some((s) => s.id === stepOf(key))).map(([key, label]) => [label, String(data.get(key) ?? "").trim(), steps.findIndex((s) => s.id === stepOf(key))]));
     }
     setIndex(index + 1);
   };
@@ -115,6 +120,12 @@ export function PieceWizard({ action, catalog, staff = false, startHouse = false
     if (target.tagName === "TEXTAREA" && !(event.metaKey || event.ctrlKey)) return;
     if (target.tagName === "BUTTON") return;
     event.preventDefault();
+    // Na etapa das medidas, Enter passa para o próximo campo; no último, avança.
+    if (current.id === "measures") {
+      const fields = Array.from(sectionOf(index)?.querySelectorAll<HTMLInputElement>("input") ?? []);
+      const following = fields[fields.indexOf(target as HTMLInputElement) + 1];
+      if (following) { following.focus(); return; }
+    }
     goNext();
   };
 
