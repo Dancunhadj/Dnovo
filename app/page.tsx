@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Coins, Footprints, Glasses, Handbag, RefreshCw, ScanLine, ShieldCheck, Shirt, Sparkles, Tag, type LucideIcon } from "lucide-react";
+import { ArrowRight, Coins, RefreshCw, ScanLine, ShieldCheck, Sparkles, Tag } from "lucide-react";
 import { rows } from "../lib/db";
 import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, releaseExpiredReservations, type Product } from "../lib/shop";
 import { commercial } from "../lib/workflow";
@@ -18,12 +18,12 @@ const categorySubtitles: Record<string, string> = {
   acessorios: "Lenços, cintos e óculos",
 };
 
-/* Aparece enquanto a categoria não tem peça com foto. */
-const categoryIcons: Record<string, LucideIcon> = {
-  roupas: Shirt,
-  bolsas: Handbag,
-  calcados: Footprints,
-  acessorios: Glasses,
+/* Foto ilustrativa, usada enquanto a categoria não tem peça com foto. */
+const categoryPhotos: Record<string, string> = {
+  roupas: "/images/piece-0.webp",
+  bolsas: "/images/piece-1.webp",
+  calcados: "/images/piece-3.webp",
+  acessorios: "/images/categoria-acessorios.webp",
 };
 
 const sellerSteps = [
@@ -90,12 +90,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
       <nav className="wrap category-shortcuts" aria-label="Comprar por categoria">
         {categoryLinks.map(([name, slug]) => {
-          const cover = products.find((item) => item.category === name && item.image)?.image;
-          const Icon = categoryIcons[slug] ?? Tag;
+          const cover = products.find((item) => item.category === name && item.image)?.image || categoryPhotos[slug];
           return (
             <Link href={"/" + slug} key={slug}>
               <span className="category-cover">
-                {cover ? <PieceImage src={cover} name="" sizes="120px" /> : <Icon size={34} strokeWidth={1.5} aria-hidden="true" />}
+                <PieceImage src={cover} name="" sizes="120px" />
               </span>
               <span>
                 <strong>{name}</strong>
