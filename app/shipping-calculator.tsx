@@ -11,7 +11,7 @@ const days = (o: Option) => {
 };
 const maskCep = (v: string) => { const d = v.replace(/\D/g, "").slice(0, 8); return d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d; };
 
-function useQuote(pieces: number) {
+function useQuote(pieces: number, inbound = false) {
   const [options, setOptions] = useState<Option[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -22,14 +22,14 @@ function useQuote(pieces: number) {
     last.current = digits;
     setLoading(true); setError("");
     try {
-      const res = await fetch(`/api/frete?cep=${digits}&pecas=${pieces}`);
+      const res = await fetch(`/api/frete?cep=${digits}&pecas=${pieces}${inbound ? "&sentido=entrada" : ""}`);
       const data = await res.json();
       if (last.current !== digits) return;
       if (!res.ok) { setOptions(null); setError(data.error ?? "Não foi possível calcular o frete."); }
       else setOptions(data.options);
     } catch { setOptions(null); setError("Não foi possível calcular o frete agora."); }
     finally { if (last.current === digits) setLoading(false); }
-  }, [pieces]);
+  }, [pieces, inbound]);
   return { options, error, loading, run };
 }
 
@@ -52,6 +52,36 @@ export function ShippingCalculator({ pieces = 1 }: { pieces?: number }) {
             <li key={o.id}><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></li>
           ))}</ul>)}
     </div>
+  );
+}
+
+/** Frete de quem vende: do CEP da pessoa até o D Novo, pago por ela. Com CEP completo, calcula sozinho. */
+export function SellerShippingCalculator({ initialCep = "", choosePieces = false }: { initialCep?: string; choosePieces?: boolean }) {
+  const [cep, setCep] = useState(maskCep(initialCep));
+  const [pieces, setPieces] = useState(1);
+  const { options, error, loading, run } = useQuote(pieces, true);
+  const complete = cep.replace(/\D/g, "").length === 8;
+  useEffect(() => { if (complete) run(cep); }, [cep, complete, run]);
+  return (
+    <section className="shipping-calc seller-shipping" aria-labelledby="seller-shipping-title">
+      <h3 id="seller-shipping-title">Quanto custa enviar até o D Novo?</h3>
+      <p>O envio da peça até o D Novo é por conta de quem vende. Veja uma estimativa a partir do seu CEP.</p>
+      <form className="shipping-calc-form" onSubmit={(e) => { e.preventDefault(); run(cep); }}>
+        <label htmlFor="seller-cep"><Truck size={16} aria-hidden="true" /> Seu CEP</label>
+        <div className="shipping-calc-row">
+          <input id="seller-cep" inputMode="numeric" autoComplete="postal-code" placeholder="00000-000" value={cep} onChange={(e) => setCep(maskCep(e.target.value))} />
+          <button className="button" disabled={loading}>{loading ? "Calculando…" : "Calcular"}</button>
+        </div>
+        {choosePieces && <><label htmlFor="seller-pieces">Quantas peças?</label><select id="seller-pieces" value={pieces} onChange={(e) => setPieces(Number(e.target.value))}>{Array.from({ length: 20 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</select></>}
+      </form>
+      {error && <p className="shipping-calc-error" role="alert">{error}</p>}
+      {complete && !error && options && options.length > 0 && <>
+        <ul className="shipping-options" aria-live="polite">{options.map((o) => (
+          <li key={o.id}><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></li>
+        ))}</ul>
+        <p className="muted">Estimativa com caixa de 20 x 30 x 35 cm e até 1 kg, para até 5 peças por caixa. Você contrata e paga o envio na transportadora, e o valor final pode variar.</p>
+      </>}
+    </section>
   );
 }
 

@@ -77,13 +77,17 @@ function reason(data: unknown): string {
   return typeof msg === "string" ? msg : JSON.stringify(msg ?? d).slice(0, 300);
 }
 
-/** Cota o frete até o CEP para `pieces` peças. Lança ShippingError com mensagem para a cliente. */
-export async function quoteShipping(postal: string, pieces: number): Promise<ShippingOption[]> {
+/** saida: do D Novo até a compradora. entrada: de quem vende até o D Novo (frete pago por quem vende). */
+export type ShippingDirection = "saida" | "entrada";
+
+/** Cota o frete entre o D Novo e o CEP para `pieces` peças. Lança ShippingError com mensagem para a cliente. */
+export async function quoteShipping(postal: string, pieces: number, direction: ShippingDirection = "saida"): Promise<ShippingOption[]> {
   const config = settings();
   if (!config) throw new ShippingError("Cálculo de frete indisponível no momento.");
-  const to = onlyDigits(postal);
-  if (to.length !== 8) throw new ShippingError("Informe um CEP válido.");
+  const customer = onlyDigits(postal);
+  if (customer.length !== 8) throw new ShippingError("Informe um CEP válido.");
   const quantity = Math.max(1, Math.min(50, Math.floor(pieces) || 1));
+  const [from, to] = direction === "entrada" ? [customer, config.origin] : [config.origin, customer];
   let response: Response;
   try {
     response = await fetch(config.url, {
@@ -95,7 +99,7 @@ export async function quoteShipping(postal: string, pieces: number): Promise<Shi
         "User-Agent": "DNovo/1.0 (" + (process.env.SMTP_USER?.trim() || "site@dnovo.com.br") + ")",
       },
       body: JSON.stringify({
-        from: { postal_code: config.origin },
+        from: { postal_code: from },
         to: { postal_code: to },
         services: config.services,
         options: { own_hand: false, receipt: false, insurance_value: 0, use_insurance_value: false },

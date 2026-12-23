@@ -29,7 +29,7 @@ const categoryPhotos: Record<string, string> = {
 const sellerSteps = [
   ["01", "Cadastro simples", "Envie fotos reais e informações da peça diretamente pela sua conta."],
   ["02", "Proposta com 4 opções", "Escolha entre compra direta ou consignação, em dinheiro ou crédito com bonificação."],
-  ["03", "Inspeção e repasse", "Recebemos fisicamente, inspecionamos e publicamos apenas peças aprovadas."],
+  ["03", "Inspeção e repasse", "Você envia a peça por sua conta. Recebemos, inspecionamos e publicamos apenas peças aprovadas."],
 ];
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

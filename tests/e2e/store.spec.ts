@@ -82,6 +82,8 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await admin.getByRole("button",{name:"Aprovar e enviar proposta"}).click();
  await expect(admin.getByText("Etapa registrada.")).toBeVisible();
  await seller.goto(piece);
+ await seller.getByLabel("Seu CEP").fill("30130-010");
+ await expect(seller.locator(".seller-shipping .shipping-options")).toContainText("18,00"); // frete da vendedora até o D Novo
  await seller.getByRole("combobox",{name:"Modalidade"}).selectOption("consign_cash");
  await seller.getByRole("checkbox").check();
  await seller.getByRole("button",{name:"Registrar escolha"}).click();
