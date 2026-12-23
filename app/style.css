@@ -2413,7 +2413,7 @@ body.menu-open {
 .admin-table .cell-status { white-space: nowrap; font-weight: 600; }
 .admin-table .status-available { color: var(--olive); }
 .admin-table .status-reserved { color: var(--gold); }
-.admin-table .status-sold, .admin-table .status-withdrawn { color: var(--taupe); }
+.admin-table .status-sold, .admin-table .status-withdrawn, .admin-table .status-deleted { color: var(--taupe); }
 
 /* Ficha do cliente (cadastro e Meus dados) */
 .auth-card.wide { max-width: 760px; }

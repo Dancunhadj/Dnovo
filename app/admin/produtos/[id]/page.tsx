@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { currentUser, permitted } from "../../../../lib/auth";
 import { one, rows } from "../../../../lib/db";
+import { PRODUCT_STATUS_SQL } from "../../../../lib/shop";
 import { getCatalog } from "../../../../lib/catalog";
 import { brl, conditions } from "../../../../domain/rules";
 import { MeasureFields } from "../../../measure-fields";
@@ -28,7 +29,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!z.uuid().safeParse(id).success) notFound();
   const [item, history] = await Promise.all([
-    one<Item>("SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,image,price,initial_price,floor,mode,status,featured,free_shipping,submission_id,(SELECT s.details FROM submissions s WHERE s.id=products.submission_id) details FROM products WHERE id=$1", [id]),
+    one<Item>(`SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,image,price,initial_price,floor,mode,${PRODUCT_STATUS_SQL} status,featured,free_shipping,submission_id,(SELECT s.details FROM submissions s WHERE s.id=p.submission_id) details FROM products p WHERE id=$1`, [id]),
     rows<{ prior: number; price: number; reason: string; created_at: string }>("SELECT prior,price,reason,created_at FROM price_history WHERE product_id=$1 ORDER BY created_at DESC LIMIT 10", [id]),
   ]);
   if (!item) notFound();
@@ -64,7 +65,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
           <label><input type="checkbox" name="free_shipping" defaultChecked={Boolean(item.free_shipping)} />Frete grátis (promoção)</label>
           <p className="span-2 muted">
             {priceLocked
-              ? "O preço fica bloqueado enquanto a peça está aguardando pagamento, vendida ou retirada."
+              ? "O preço fica bloqueado enquanto a peça está aguardando pagamento, vendida, retirada ou excluída."
               : item.mode === "consigned"
                 ? actor.role === "superadmin"
                   ? `Peça consignada, mínimo do contrato ${brl(item.floor)}. Como Super Admin, você pode vender abaixo dele.`
