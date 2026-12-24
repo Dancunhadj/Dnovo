@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { HOUSE_PIECES_MYSQL, HOUSE_PIECES_SQL } from "./house-sql";
 import { INBOUND_LABELS_MYSQL, INBOUND_LABELS_SQL } from "./inbound-label-sql";
+import { shortenSkus } from "./sku";
 import { openDatabase, setup, type Database, type Queryable } from "./database.mjs";
 
 const cache = globalThis as typeof globalThis & { dnovoDatabase?: Promise<Database> };
@@ -15,6 +16,7 @@ export function database() {
       await ensureInboundLabels(db);
       if (process.env.DNOVO_DEMO !== "1") await removeDemoProducts(db);
     }
+    await shortenSkus(db);
     return db;
   })().catch((error) => {
     delete cache.dnovoDatabase;
