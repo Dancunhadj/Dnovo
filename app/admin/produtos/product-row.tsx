@@ -26,7 +26,7 @@ export function ProductRow({ p, back, catalog, dirty, error, othersDirty, onEdit
   return (
     <tr className={error ? "is-dirty has-error" : dirty ? "is-dirty" : undefined} onChange={() => onEdit(p.id)}>
       <td className="cell-photo">{p.image ? <img src={p.image} alt="" width={44} height={44} loading="lazy" /> : <span className="cell-noimg" />}</td>
-      <td><Link href={"/produto/" + p.slug} target="_blank">{p.sku.replace(/^DN-/, "").slice(0, 10)}</Link></td>
+      <td><Link href={"/produto/" + p.slug} target="_blank">{p.sku}</Link></td>
       <td><input form={f} name="name" defaultValue={p.name} required minLength={2} aria-label="Nome" className="cell-wide" />{error && <small className="cell-error">{error}</small>}</td>
       <td><input form={f} name="brand" defaultValue={p.brand} required aria-label="Marca" /></td>
       <td><select form={f} name="category" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoria">{categories.map((c) => <option key={c}>{c}</option>)}</select></td>

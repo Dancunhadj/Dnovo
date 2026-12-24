@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { database, one, rows, type Queryable } from "./db";
 import { assertPermission, type User } from "./auth";
+import { nextSku } from "./sku";
 import {
   calculateProposalValues,
   DEFAULT_COIN_DISCOUNT_BPS,
@@ -131,7 +132,7 @@ export async function createPiece(user:User,fields:PieceFields,images:{mime:stri
       await rows("UPDATE submissions SET house=true,status='PUBLISHED',received_at=now() WHERE id=$1",[item.id],tx);
       await rows(`INSERT INTO products(slug,sku,submission_id,name,brand,category,size,color,material,condition,description,image,initial_price,price,floor,cost,mode,commission_bps,curve,status,item,gender,age_group,retail_price)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15,'own',0,$16,'available',$17,$18,$19,$20)`,
-        [item.id,"DN-"+randomUUID().toUpperCase(),item.id,fields.name,fields.brand,fields.category,fields.size,fields.color,fields.material,fields.condition,fields.description,"/api/fotos/"+photos[0],house.price,floor,house.cost,JSON.stringify(config.ownCurve),fields.item,fields.gender,fields.age_group,house.retail??null],tx);
+        [item.id,await nextSku(tx,fields),item.id,fields.name,fields.brand,fields.category,fields.size,fields.color,fields.material,fields.condition,fields.description,"/api/fotos/"+photos[0],house.price,floor,house.cost,JSON.stringify(config.ownCurve),fields.item,fields.gender,fields.age_group,house.retail??null],tx);
       await audit(tx,user.id,"submission",item.id,"publish",{house:true,price:house.price,cost:house.cost});
     }
     return item.id;
@@ -228,7 +229,7 @@ export async function advance(user:User,id:string,action:string,data:Record<stri
         const config=await commercial(tx);
         await rows(`INSERT INTO products(slug,sku,submission_id,agreement_id,owner_id,name,brand,category,size,color,material,condition,description,image,initial_price,price,floor,cost,mode,commission_bps,curve,status,item,gender,age_group)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$17,$18,$19,$20,'available',$21,$22,$23)`,
-          [id,"DN-"+randomUUID().toUpperCase(),id,agreement.id,item.owner_id,item.name,item.brand,item.category,item.size,item.color,item.material,item.condition,item.description,"/api/fotos/"+photo.id,proposal.resale,Math.max(proposal.floor,mode==="own"?proposal.direct+(agreement.option==="direct_credit"?share(proposal.direct,proposal.bonus_bps):0):0),mode==="own"?proposal.direct+(agreement.option==="direct_credit"?share(proposal.direct,proposal.bonus_bps):0):0,mode,proposal.commission_bps,JSON.stringify(mode==="own"?config.ownCurve:proposal.curve),item.item??"",item.gender??"",item.age_group??""],tx);
+          [id,await nextSku(tx,item),id,agreement.id,item.owner_id,item.name,item.brand,item.category,item.size,item.color,item.material,item.condition,item.description,"/api/fotos/"+photo.id,proposal.resale,Math.max(proposal.floor,mode==="own"?proposal.direct+(agreement.option==="direct_credit"?share(proposal.direct,proposal.bonus_bps):0):0),mode==="own"?proposal.direct+(agreement.option==="direct_credit"?share(proposal.direct,proposal.bonus_bps):0):0,mode,proposal.commission_bps,JSON.stringify(mode==="own"?config.ownCurve:proposal.curve),item.item??"",item.gender??"",item.age_group??""],tx);
         break;
       }
       case "withdraw": {

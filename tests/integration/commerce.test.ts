@@ -58,7 +58,7 @@ describe("fluxo persistido",()=>{
   await advance(admin,piece,"inspect",{result:"approved",note:"Conferido"});
   await advance(admin,piece,"publish",{});
   const row=await one<{id:string;sku:string}>("SELECT id,sku FROM products WHERE submission_id=$1",[piece]);
-  expect(row.sku).toMatch(/^DN-/);
+  expect(row.sku).toMatch(/^DNRXXXM\d{2}01$/);
   product=row.id;
  });
  it("segura a peça no carrinho por 10 minutos e libera para outra cliente depois",async()=>{
