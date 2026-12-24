@@ -23,6 +23,7 @@ export function ReturnPolicy() {
     <h2>O que é o DNovoCoin?</h2>
     <p>É o crédito da D Novo, que você usa em compras futuras aqui no site. O DNovoCoin recebido em uma troca não pode ser transferido para conta bancária.</p>
     <h2>A peça tem um defeito não informado?</h2>
-    <p>Avise assim que perceber, de preferência em até 3 dias corridos após o recebimento, pela aba Devolução ou pelo e-mail <a className="text-link" href={"mailto:" + EMAIL}>{EMAIL}</a>. O prazo legal para reclamar é de {DEFECT_DAYS} dias a partir do recebimento ou, se o defeito estava oculto, de quando ele aparecer. O envio é por nossa conta e o valor pago é devolvido.</p>
+    <p>Nossas peças são de segunda mão. Sinais normais de uso e detalhes informados no anúncio, na descrição, no estado de conservação ou nas fotos, não contam como defeito. Conta o problema que não foi informado, como um zíper quebrado ou um furo que não aparece no anúncio.</p>
+    <p>Se isso acontecer, avise assim que perceber, de preferência em até 3 dias corridos após o recebimento, pela aba Devolução ou pelo e-mail <a className="text-link" href={"mailto:" + EMAIL}>{EMAIL}</a>. O prazo legal para reclamar é de {DEFECT_DAYS} dias a partir do recebimento ou, se o defeito estava oculto, de quando ele aparecer. O envio é por nossa conta e o valor pago é devolvido.</p>
   </div>;
 }
