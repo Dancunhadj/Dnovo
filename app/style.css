@@ -2638,6 +2638,7 @@ label.check input { width: auto; margin-top: 3px; }
 .drop-off strong { display: flex; align-items: center; gap: 8px; }
 .drop-off svg { color: var(--olive); }
 .inbound-label p, .inbound-label h3 { margin: 0; }
+.shipping-decision h2, .shipping-decision p { margin: 0; }
 .shipping-calc-form { display: grid; gap: 8px; }
 .shipping-calc-form label { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 0.9375rem; }
 .shipping-calc-form label svg { color: var(--olive); }

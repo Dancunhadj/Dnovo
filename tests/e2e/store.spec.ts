@@ -87,10 +87,15 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await seller.getByRole("combobox",{name:"Modalidade"}).selectOption("consign_cash");
  await seller.getByRole("checkbox").check();
  await seller.getByRole("button",{name:"Registrar escolha"}).click();
- await seller.getByRole("link",{name:"Comprar etiqueta de envio"}).click();
+ await expect(seller).toHaveURL(/\/envios/); // valor aprovado leva à escolha do envio
  await expect(seller.getByRole("checkbox",{name})).toBeChecked();
- await expect(seller.locator(".shipping-options")).toContainText("18,00");
- await seller.getByRole("button",{name:"Pagar e gerar etiqueta"}).click();
+ await seller.getByRole("radio",{name:/Por conta própria/}).check();
+ await expect(seller.getByLabel("Código de rastreamento")).toBeVisible();
+ await seller.getByRole("radio",{name:/parceiro SuperFrete/}).check();
+ await expect(seller.getByText("A partir de R$ 18,00",{exact:false})).toBeVisible();
+ await expect(seller.getByRole("link",{name:"Correios mais próximo"})).toHaveAttribute("href",/01310-100/); // onde postar, antes de pagar
+ await seller.screenshot({path:"test-results/escolha.png",fullPage:true});
+ await seller.getByRole("button",{name:"Ir para o pagamento"}).click();
  await seller.getByRole("button",{name:"Simular pagamento Pix"}).click();
  await expect(seller.getByRole("heading",{name:"Etiqueta pronta"})).toBeVisible();
  await expect(seller.getByRole("link",{name:"Correios mais próximo"})).toHaveAttribute("href",/01310-100/);

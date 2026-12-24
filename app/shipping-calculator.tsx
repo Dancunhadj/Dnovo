@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Truck } from "lucide-react";
 
 type Option = { id: string; name: string; company: string; priceCents: number; minDays: number; maxDays: number };
-const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const days = (o: Option) => {
   if (o.minDays && o.maxDays && o.minDays !== o.maxDays) return `${o.minDays} a ${o.maxDays} dias úteis`;
   const n = o.maxDays || o.minDays;
@@ -56,17 +56,18 @@ export function ShippingCalculator({ pieces = 1 }: { pieces?: number }) {
 }
 
 /** Lista de transportadoras para escolher, com preço e prazo. */
-export function ShippingChoice({ options, error, loading }: { options: Option[] | null; error: string; loading: boolean }) {
+export function ShippingChoice({ options, error, loading, after }: { options: Option[] | null; error: string; loading: boolean; after?: (chosen: Option) => ReactNode }) {
   const [selected, setSelected] = useState("");
   const chosen = options?.find((o) => o.id === selected) ?? options?.[0];
   return (
     <fieldset className="shipping-choice">
-      <legend>Forma de envio</legend>
+      <legend>Transportadora</legend>
       {loading && <p className="muted">Calculando frete…</p>}
       {!loading && error && <p className="shipping-calc-error" role="alert">{error}</p>}
       {!loading && options && options.length > 0 && <ul className="shipping-options">{options.map((o) => (
         <li key={o.id}><label><input type="radio" name="shipping_service" value={o.id} checked={chosen?.id === o.id} onChange={() => setSelected(o.id)} required /><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></label></li>
       ))}</ul>}
+      {!loading && chosen && after?.(chosen)}
     </fieldset>
   );
 }
