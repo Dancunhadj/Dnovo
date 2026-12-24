@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { HOUSE_PIECES_MYSQL, HOUSE_PIECES_SQL } from "./house-sql";
 import { INBOUND_LABELS_MYSQL, INBOUND_LABELS_SQL } from "./inbound-label-sql";
+import { NEWSLETTER_TOKEN_MYSQL, NEWSLETTER_TOKEN_SQL } from "./newsletter-sql";
 import { RETURN_REQUESTS_SQL } from "./return-sql";
 import { shortenSkus } from "./sku";
 import { openDatabase, setup, type Database, type Queryable } from "./database.mjs";
@@ -16,6 +17,7 @@ export function database() {
       await ensureHousePieces(db);
       await ensureInboundLabels(db);
       await ensureReturnRequests(db);
+      await ensureNewsletterToken(db);
       if (process.env.DNOVO_DEMO !== "1") await removeDemoProducts(db);
     }
     await shortenSkus(db);
@@ -126,6 +128,16 @@ async function ensureInboundLabels(db: Database) {
     if (Number(found.rows[0]?.n) === 0) await db.query(isMysql ? INBOUND_LABELS_MYSQL : INBOUND_LABELS_SQL);
   } catch (error) {
     console.error("[dnovo:db] Não foi possível preparar as etiquetas de envio.", error);
+  }
+}
+/** Código de descadastro da newsletter quando o deploy não rodou as migrações. */
+async function ensureNewsletterToken(db: Database) {
+  try {
+    const isMysql = Boolean(process.env.MYSQL_HOST || process.env.MYSQL_URL);
+    const found = await db.query<{ n: number }>(`SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=${isMysql ? "DATABASE()" : "current_schema()"} AND table_name='newsletter' AND column_name='token'`);
+    if (Number(found.rows[0]?.n) === 0) await db.query(isMysql ? NEWSLETTER_TOKEN_MYSQL : NEWSLETTER_TOKEN_SQL);
+  } catch (error) {
+    console.error("[dnovo:db] Não foi possível preparar a newsletter.", error);
   }
 }
 /** Campos da solicitação de devolução (só Postgres: o esquema MySQL de devoluções nunca foi usado pelo site). */

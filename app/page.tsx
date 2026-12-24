@@ -6,8 +6,8 @@ import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, releaseExpiredReserv
 import { commercial } from "../lib/workflow";
 import { brandLogoVersions } from "../lib/brands";
 import { BrandLogo } from "./brand-logo";
-import { subscribe } from "./actions";
 import { HomeBanner } from "./home-banner";
+import { NewsletterForm } from "./newsletter-form";
 import { categoryLinks, Notice, PieceImage, ProductCard, slogan, TextLink } from "./ui";
 
 export const dynamic = "force-dynamic";
@@ -247,13 +247,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             <h2>Por dentro do acervo</h2>
             <p className="muted">Receba novidades da curadoria e seleções especiais por e-mail.</p>
           </div>
-          <form action={subscribe} className="newsletter">
-            <label htmlFor="newsletter">Seu e-mail</label>
-            <div>
-              <input id="newsletter" name="email" type="email" required placeholder="voce@exemplo.com" />
-              <button className="button primary">Inscrever-se</button>
-            </div>
-          </form>
+          <NewsletterForm />
         </div>
       </section>
     </div>
