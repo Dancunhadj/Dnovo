@@ -33,7 +33,7 @@ beforeAll(async()=>{
  process.env.DNOVO_DEMO="0";
  process.env.SUPERFRETE_TOKEN="teste";
  process.env.SUPERFRETE_CEP_ORIGEM="01001000";
- vi.stubGlobal("fetch",async()=>Response.json([{id:1,name:"PAC",price:FRETE/100,delivery_time:5,company:{name:"Correios"},has_error:false}]));
+ vi.stubGlobal("fetch",async()=>Response.json([{id:2,name:"SEDEX",price:40,delivery_time:1,company:{name:"Correios"},has_error:false},{id:1,name:"PAC",price:FRETE/100,delivery_time:5,company:{name:"Correios"},has_error:false}]));
  client=await actor("client@example.test","cliente");
  admin=await actor("admin@example.test","admin");
  buyerA=await actor("a@example.test","cliente");
@@ -451,6 +451,17 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   const paidOrder = await one<{ shipping: number }>("SELECT shipping FROM orders WHERE id=$1", [await reserve(shipBuyer, address, false, "1")]);
   expect(paidOrder.shipping).toBe(FRETE);
  });
+ it("sem cupom de frete grátis, cobra a transportadora que a cliente escolheu", async () => {
+  const buyer = await actor("escolhe-frete@example.test", "cliente");
+  await rows("UPDATE orders SET expires_at=now()-interval '1 minute' WHERE status='pending'");
+  await reserve(buyer, address, false, "2").catch(() => null);
+  const prod = await one<{ id: string }>("SELECT id FROM products WHERE status='available' AND NOT free_shipping AND owner_id IS DISTINCT FROM $1 ORDER BY id LIMIT 1", [buyer.id]);
+  if (!prod) throw new Error("SEM PECAS");
+  await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod.id]);
+  await expect(reserve(buyer, address, false)).rejects.toThrow("Escolha uma forma de envio");
+  const order = await one<{ shipping: number }>("SELECT shipping FROM orders WHERE id=$1", [await reserve(buyer, address, false, "2")]);
+  expect(order.shipping).toBe(4000);
+ });
  it("aplica cupom de desconto no checkout, uma vez por cliente e respeitando o limite", async () => {
   const { createCoupon } = await import("../../lib/coupons");
   const admin = await actor("cupom-admin@example.test", "admin");
@@ -501,7 +512,12 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   await rows("UPDATE coupons SET expires_at=now()-interval '1 minute' WHERE code=$1", [code]);
   await expect(reserve(buyer, address, false, "1", code)).rejects.toThrow("expirou");
   await rows("UPDATE coupons SET expires_at=now()+interval '1 day' WHERE code=$1", [code]);
-  const id = await reserve(buyer, address, false, "1", code);
+  // Compra já paga: deixa de ser a primeira. Sem pagamento, não conta.
+  const { id: old } = await one<{ id: string }>("INSERT INTO orders(user_id,status,subtotal,shipping,external_amount,address,expires_at) VALUES($1,'paid',100,0,100,'{}',now()) RETURNING id", [buyer.id]);
+  await expect(reserve(buyer, address, false, "1", code)).rejects.toThrow("primeira compra");
+  await rows("UPDATE orders SET status='cancelled' WHERE id=$1", [old]);
+  // Mesmo escolhendo SEDEX, o cupom de frete grátis usa a opção mais barata.
+  const id = await reserve(buyer, address, false, "2", code);
   expect(await one("SELECT shipping,discount,shipping_discount,external_amount FROM orders WHERE id=$1", [id])).toEqual({ shipping: FRETE, discount: 0, shipping_discount: FRETE, external_amount: prod.price });
   const { redeemableCoupon } = await import("../../lib/coupons");
   await expect((await database()).transaction((tx) => redeemableCoupon(code, buyer.id, prod.price, FRETE, tx))).rejects.toThrow(/esgotou|já usou/);
