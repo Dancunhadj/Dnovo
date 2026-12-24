@@ -209,12 +209,10 @@ export default function CircularFashion() {
             ))}
           </ul>
         </div>
-        <svg viewBox="0 0 1440 220" preserveAspectRatio="none" aria-hidden="true">
-          <path fill="#dcc7a4" d="M0 96C190 20 330 8 520 74S900 150 1080 62s280-52 360-22v180H0Z" />
-          <path fill="#cba168" d="M0 150C160 96 300 92 470 132s330 44 520-20 330-46 450 6v102H0Z" />
-          <path fill="#8d8476" d="M0 190c220-54 390-40 610-12s470 24 830-46v88H0Z" />
-          <path fill="#53604b" d="M0 214c300-34 560-30 820-14s430-2 620-26v46H0Z" />
-        </svg>
+        <figure>
+          <Image src="/images/deserto-roupas-ilustracao.webp" alt="Ilustração de montes de roupas descartadas em um deserto, com montanhas ao fundo" fill sizes="(max-width: 640px) 220vw, 100vw" />
+          <figcaption>Ilustração digital, não é foto do local</figcaption>
+        </figure>
       </section>
 
       <section className="wrap section eco-actions" id="atitudes">
