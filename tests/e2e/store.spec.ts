@@ -173,8 +173,14 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await admin.getByRole("button",{name:"Validar liberação de repasses"}).click();
  await expect(admin.getByRole("alert").filter({hasText:"prazo de liberação"})).toContainText("prazo de liberação");
  await buyer.goto(order);
+ await buyer.goto("/conta");
+ await buyer.getByRole("link",{name:"Devolução",exact:true}).click();
+ await buyer.getByRole("link",{name:"Solicitar devolução do pedido "+orderId!.slice(0,8)}).click();
+ await buyer.getByRole("radio",{name:/Desisti da compra/}).check();
  await buyer.getByLabel("Motivo").fill("Solicitação demonstrativa de devolução.");
- await buyer.getByRole("button",{name:"Registrar solicitação"}).click();
+ await buyer.getByRole("button",{name:"Solicitar devolução"}).click();
+ await expect(buyer).toHaveURL(new RegExp("/pedidos/"+orderId+"\\?ok="));
+ await buyer.getByText("Já postei por conta própria").click();
  await buyer.getByLabel("Rastreamento de retorno").fill("REVERSA-2026");
  await buyer.getByRole("button",{name:"Registrar postagem de retorno"}).click();
  await admin.goto(order);

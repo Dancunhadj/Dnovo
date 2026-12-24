@@ -381,13 +381,24 @@ export async function labelAction(form:FormData) {
   result("/envios","ok",message);
 }
 export async function buyerReturn(form:FormData) {
-  const path=safeRoute(String(form.get("back")??"/conta"));
+  let path=safeRoute(String(form.get("back")??"/conta"));
+  let message="Devolução atualizada.";
   try {
-    const action=z.enum(["request","tracking","inspect","refund"]).parse(form.get("action"));
-    const {advanceReturn}=await import("../lib/returns");
-    await advanceReturn(await user(),uuid.parse(form.get("id")),action,text(0,1000).parse(form.get("value")??""));
+    const actor=await user();
+    const id=uuid.parse(form.get("id"));
+    const action=z.enum(["request","label","posted","code","tracking","inspect","refuse","refund"]).parse(form.get("action"));
+    const returns=await import("../lib/returns");
+    if(action==="label") { await returns.issueReturnLabel(actor,id); message="Etiqueta pronta. Imprima, cole no pacote e leve ao ponto de postagem."; }
+    else if(action==="posted") { await returns.postReturn(actor,id); message="Postagem registrada. Avisaremos quando conferirmos as peças."; }
+    else {
+      await returns.advanceReturn(actor,id,action,text(0,1000).parse(form.get("value")??""),{
+        kind:z.enum(["cancel","regret","defect","credit"]).optional().parse(form.get("kind")??undefined),
+        items:z.array(uuid).max(100).parse(form.getAll("items")),
+      });
+      if(action==="request") { path="/pedidos/"+id; message="Solicitação registrada."; }
+    }
   } catch(error) { result(path,"erro",fail(error)); }
-  result(path,"ok","Devolução atualizada.");
+  result(path,"ok",message);
 }
 
 export async function withdrawalRequest(form: FormData) {

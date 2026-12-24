@@ -27,7 +27,7 @@ export const statusNames: Record<string,string> = {
   REVISION_SENT:"Proposta revisada", CONFIRMED:"Em preparação", PUBLISHED:"Publicada",
   BLOCKED:"Bloqueada", RETURN_PENDING:"Devolução pendente", RETURNED:"Devolvida",
   pending:"Aguardando pagamento", paid:"Pago", shipped:"Enviado", delivered:"Entregue", cancelled:"Cancelado", return_requested:"Devolução solicitada", refunded:"Reembolsado",
-  requested:"Solicitação registrada", in_transit:"Em trânsito", inspected:"Conferência registrada", reversed:"Estornado",
+  requested:"Solicitação registrada", in_transit:"Em trânsito", inspected:"Conferência registrada", reversed:"Estornado", credited:"Creditado em DNovoCoin", refused:"Devolução não aceita",
   available:"Disponível", reserved:"Reservada", sold:"Vendida", withdrawn:"Retirada", deleted:"Excluída",
   approved:"Aprovado", rejected:"Rejeitado", divergence:"Revisar proposta", blocked:"Bloqueada",
   submitted:"Cadastro realizado", propose:"Proposta emitida", proposed:"Proposta emitida", accepted:"Proposta aceita",
