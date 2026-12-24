@@ -12,7 +12,7 @@ type Way = "partner" | "own";
  * Depois do valor aprovado: simula o frete e escolhe entre o parceiro SuperFrete (transportadora, onde postar, pagamento e etiqueta)
  * e o envio por conta própria (endereço e rastreamento). `ready` é false quando falta algo na ficha para emitir a etiqueta.
  */
-export function ShippingDecision({ pieces, postal, max, ready, canBuy, availability, address }: { pieces: { id: string; name: string }[]; postal: string; max: number; ready: boolean; canBuy: boolean; availability: { limitCents: number | null; message: string }; address: string }) {
+export function ShippingDecision({ pieces, postal, max, ready, canBuy, balanceCents, staff, address }: { pieces: { id: string; name: string }[]; postal: string; max: number; ready: boolean; canBuy: boolean; balanceCents: number | null; staff: boolean; address: string }) {
   const [picked, setPicked] = useState<string[]>(pieces.slice(0, max).map((p) => p.id));
   const [service, setService] = useState("");
   const [way, setWay] = useState<Way | "">("");
@@ -23,7 +23,8 @@ export function ShippingDecision({ pieces, postal, max, ready, canBuy, availabil
   const tooMany = picked.length > max;
   const cheapest = options?.[0];
   const chosen = options?.find((o) => o.id === service) ?? cheapest;
-  const blocked = Boolean(chosen && availability.limitCents !== null && chosen.priceCents > availability.limitCents);
+  // Sem saldo no SuperFrete a pessoa paga normalmente, e a etiqueta sai depois da recarga.
+  const later = Boolean(chosen && balanceCents !== null && chosen.priceCents > balanceCents);
   const ways: [Way, string, string][] = [
     ...(canBuy ? [["partner", "Com nosso parceiro SuperFrete", cheapest ? `A partir de ${money(cheapest.priceCents)}. Você paga aqui e imprime a etiqueta.` : loading ? "Calculando frete…" : "Você paga aqui e imprime a etiqueta."] as [Way, string, string]] : []),
     ["own", "Por conta própria", "Você contrata a transportadora e informa o rastreamento."],
@@ -48,9 +49,9 @@ export function ShippingDecision({ pieces, postal, max, ready, canBuy, availabil
         : <form action={buyLabel} className="stack">
           {chosenPieces}
           <ShippingChoice options={options} error={error} loading={loading} selected={service} onSelect={setService} after={(o) => <DropOffPoints postal={postal} company={o.company} />} />
-          <p className="muted">Use uma caixa de até 20 x 30 x 35 cm e 1 kg. A etiqueta é liberada para impressão quando o pagamento for confirmado.</p>
-          {blocked && !loading && <p className="notice error" role="alert">{availability.message}</p>}
-          <SubmitButton disabled={!picked.length || loading || !options?.length || blocked}>Ir para o pagamento</SubmitButton>
+          <p className="muted">Use uma caixa de até 20 x 30 x 35 cm e 1 kg. {later ? "Depois do pagamento, nossa equipe prepara a etiqueta e avisamos por e-mail quando estiver pronta para imprimir." : "A etiqueta é liberada para impressão quando o pagamento for confirmado."}</p>
+          {later && staff && !loading && <p className="notice">Equipe: a carteira do SuperFrete não cobre esta etiqueta. O pagamento funciona, e a etiqueta sai depois da recarga.</p>}
+          <SubmitButton disabled={!picked.length || loading || !options?.length}>Ir para o pagamento</SubmitButton>
         </form>)}
       {way === "own" && <form action={registerInbound} className="stack">
         {chosenPieces}
