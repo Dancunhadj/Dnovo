@@ -42,6 +42,11 @@ export function describeCoupon(coupon: Pick<Coupon, "kind" | "value"> & { scope?
     : `${(coupon.value / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} de desconto ${scope}`;
 }
 
+/** Cupom que zera o frete: a loja paga, então o envio vai pela transportadora mais barata. */
+export async function isFreeShippingCoupon(code: string) {
+  return Boolean(await one("SELECT 1 FROM coupons WHERE code=$1 AND kind='percent' AND value>=10000 AND scope IN ('shipping','all')", [normalizeCouponCode(code)]));
+}
+
 const USES_SQL = "(SELECT count(*) FROM orders o WHERE o.coupon_id=c.id AND o.status<>'cancelled')";
 
 export async function listCoupons() {
@@ -67,7 +72,7 @@ export function welcomeCouponExpiry(now = new Date()) {
   const day = new Date(now.getTime() + WELCOME_COUPON_DAYS * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   return `${day}T23:59:59-03:00`;
 }
-/** Cupom pessoal de frete grátis de quem acabou de criar a conta: um uso, só na conta da pessoa. */
+/** Cupom pessoal de frete grátis de quem acabou de criar a conta: um uso, só na primeira compra e na conta da pessoa. */
 export async function createWelcomeCoupon(userId: string) {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sem caracteres que se confundem (I, L, O, 0, 1)
   const code = "FRETE-" + Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
@@ -107,6 +112,10 @@ export async function redeemableCoupon(code: string, userId: string, subtotal: n
   }
   if (await one("SELECT 1 FROM orders WHERE coupon_id=$1 AND user_id=$2 AND status<>'cancelled' LIMIT 1", [coupon.id, userId], tx)) {
     throw new Error("Você já usou este cupom.");
+  }
+  // Só pedidos pagos contam: um pedido abandonado não tira o benefício da primeira compra.
+  if (coupon.user_id && await one("SELECT 1 FROM orders WHERE user_id=$1 AND status NOT IN ('pending','cancelled') LIMIT 1", [userId], tx)) {
+    throw new Error("Este cupom vale só na primeira compra.");
   }
   const split = couponSplit(coupon, subtotal, shipping);
   if (coupon.scope === "shipping" && shipping === 0) throw new Error("Este cupom é de frete e seu pedido já está com frete grátis.");

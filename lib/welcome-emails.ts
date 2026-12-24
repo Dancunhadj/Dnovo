@@ -7,7 +7,7 @@ type Message = { subject: string; preview: string; greeting: string; intro: stri
 type WelcomeCoupon = { code: string; expiresAt: string };
 
 const siteUrl = () => (process.env.DNOVO_SITE_URL?.trim() || "https://dnovo.com.br").replace(/\/+$/, "");
-const couponTerms = (coupon: WelcomeCoupon) => `Digite o código ao finalizar a compra. Vale até ${new Date(coupon.expiresAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}, para uma única compra e só na sua conta.`;
+const couponTerms = (coupon: WelcomeCoupon) => `Digite o código ao finalizar a compra. Vale até ${new Date(coupon.expiresAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}, só na sua primeira compra e na sua conta. O envio vai pela transportadora mais barata.`;
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Depois de criar a conta. */
@@ -17,7 +17,7 @@ export function accountWelcome(name: string, coupon?: WelcomeCoupon) {
     preview: coupon ? "Sua conta foi criada e você ganhou frete grátis." : "Sua conta foi criada. Conheça as peças do nosso acervo.",
     coupon,
     greeting: `por aqui, ${name.trim().split(/\s+/)[0]}.`,
-    intro: coupon ? "Sua conta está pronta. Para começar, o frete da sua próxima compra é por nossa conta." : "Sua conta está pronta. Veja por onde começar:",
+    intro: coupon ? "Sua conta está pronta. Para começar, o frete da sua primeira compra é por nossa conta." : "Sua conta está pronta. Veja por onde começar:",
     button: ["Acessar minha conta", "/conta"],
     steps: [
       ["Garimpe peças únicas", "Roupas, bolsas, calçados e acessórios selecionados pela nossa curadoria.", "/comprar"],

@@ -33,15 +33,6 @@ export function useQuote(pieces: number, inbound = false) {
   return { options, error, loading, run };
 }
 
-/** Frete da compradora: só a opção mais barata, sem escolha de transportadora. */
-function CheapestOption({ option: o }: { option: Option }) {
-  return (
-    <ul className="shipping-options">
-      <li><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></li>
-    </ul>
-  );
-}
-
 /** Campo "Calcule o frete" da página do produto. */
 export function ShippingCalculator({ pieces = 1 }: { pieces?: number }) {
   const [cep, setCep] = useState("");
@@ -57,7 +48,9 @@ export function ShippingCalculator({ pieces = 1 }: { pieces?: number }) {
         <a className="shipping-calc-help" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noreferrer">Não sei meu CEP</a>
       </form>
       {error && <p className="shipping-calc-error" role="alert">{error}</p>}
-      {!error && options?.[0] && <div aria-live="polite"><CheapestOption option={options[0]} /></div>}
+      {options && options.length > 0 && (<ul className="shipping-options" aria-live="polite">{options.map((o) => (
+            <li key={o.id}><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></li>
+          ))}</ul>)}
     </div>
   );
 }
@@ -110,22 +103,25 @@ export function SellerShippingCalculator({ initialCep = "", choosePieces = false
   );
 }
 
-/** CEP e frete no checkout, sempre pela opção mais barata. Recalcula ao digitar o CEP completo. */
+/** CEP + escolha da forma de envio no checkout. Recalcula ao digitar o CEP completo. */
 export function CheckoutShipping({ pieces, initialCep, subtotalCents }: { pieces: number; initialCep: string; subtotalCents: number }) {
   const [cep, setCep] = useState(maskCep(initialCep));
+  const [selected, setSelected] = useState("");
   const { options, error, loading, run } = useQuote(pieces);
   useEffect(() => { if (pieces > 0 && cep.replace(/\D/g, "").length === 8) run(cep); }, [cep, run, pieces]);
-  const chosen = options?.[0];
+  const chosen = options?.find((o) => o.id === selected) ?? options?.[0];
   return (
     <>
       <label>CEP<input name="postal" autoComplete="postal-code" required pattern="[0-9]{5}-?[0-9]{3}" inputMode="numeric" value={cep} onChange={(e) => setCep(maskCep(e.target.value))} /></label>
       <fieldset className="span-2 shipping-choice">
-        <legend>Frete</legend>
+        <legend>Forma de envio</legend>
         {pieces === 0 && <p className="shipping-free">Frete grátis (promoção) para as peças do carrinho.</p>}
         {loading && <p className="muted">Calculando frete…</p>}
         {!loading && error && <p className="shipping-calc-error" role="alert">{error}</p>}
-        {pieces > 0 && !loading && !error && !options && <p className="muted">Informe o CEP para calcular o frete.</p>}
-        {!loading && !error && chosen && <CheapestOption option={chosen} />}
+        {pieces > 0 && !loading && !error && !options && <p className="muted">Informe o CEP para ver as opções de envio.</p>}
+        {!loading && options && options.length > 0 && <ul className="shipping-options">{options.map((o) => (
+          <li key={o.id}><label><input type="radio" name="shipping_service" value={o.id} checked={chosen?.id === o.id} onChange={() => setSelected(o.id)} required /><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></label></li>
+        ))}</ul>}
         {chosen && <p className="shipping-total">Total com frete: <strong>{money(subtotalCents + chosen.priceCents)}</strong></p>}
       </fieldset>
     </>
