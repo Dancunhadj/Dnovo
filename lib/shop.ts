@@ -93,6 +93,7 @@ export type Product = {
   cashback_min_amount?: number | null;
   cashback_bps?: number | null;
   free_shipping?: boolean;
+  retail_price?: number | null;
 };
 export const PRODUCT_SELECT = `SELECT p.*,
   cp.name AS cashback_name,
@@ -351,7 +352,7 @@ export async function reprice(actorId:string|null) {
 
 export type ProductEdit = {
   name: string; brand: string; category: string; item: string; gender: string; age_group: string; size: string; color: string; material: string;
-  condition: string; description: string; price: number; featured: boolean; free_shipping?: boolean; measures?: Record<string, string>;
+  condition: string; description: string; price: number; featured: boolean; free_shipping?: boolean; /** Sem o campo, mantém o valor atual; null apaga. */ retail_price?: number | null; measures?: Record<string, string>;
 };
 /** Edição completa de uma peça pelo Super Admin. Registra histórico de preço e auditoria. */
 export async function updateProduct(actor: User, id: string, edit: ProductEdit) {
@@ -361,6 +362,8 @@ export async function updateProduct(actor: User, id: string, edit: ProductEdit) 
       `SELECT *, floor(extract(epoch from (now()-published_at))/86400)::integer days FROM products WHERE id=$1 FOR UPDATE`, [id], tx);
     if (!item) throw new Error("Peça não encontrada.");
     if (!Number.isInteger(edit.price) || edit.price <= 0) throw new Error("Informe um preço válido.");
+    if (edit.retail_price != null && (!Number.isInteger(edit.retail_price) || edit.retail_price <= edit.price || edit.retail_price > 100000000))
+      throw new Error("O valor no varejo precisa ser maior que o preço de venda. Deixe em branco se não souber.");
     const priceChanged = edit.price !== item.price;
     if (priceChanged && item.status !== "available") throw new Error("O preço só pode mudar enquanto a peça está disponível (não reservada nem vendida).");
     const overrideFloor = actor.role === "superadmin";
@@ -369,10 +372,10 @@ export async function updateProduct(actor: User, id: string, edit: ProductEdit) 
     const floor = item.mode === "own" || overrideFloor ? Math.min(item.floor, edit.price) : item.floor;
     const initial = priceChanged ? initialPriceFor(edit.price, item.days, item.curve) : null;
     await rows(`UPDATE products SET name=$2,brand=$3,category=$4,size=$5,color=$6,material=$7,condition=$8,description=$9,featured=$10,
-      floor=$11, price=$12, initial_price=COALESCE($13,initial_price), item=$14, gender=$15, age_group=$16, free_shipping=COALESCE($17,free_shipping) WHERE id=$1`,
-      [id, edit.name, edit.brand, edit.category, edit.size, edit.color, edit.material, edit.condition, edit.description, edit.featured, floor, edit.price, initial, edit.item, edit.gender, edit.age_group, edit.free_shipping ?? null], tx);
+      floor=$11, price=$12, initial_price=COALESCE($13,initial_price), item=$14, gender=$15, age_group=$16, free_shipping=COALESCE($17,free_shipping), retail_price=$18 WHERE id=$1`,
+      [id, edit.name, edit.brand, edit.category, edit.size, edit.color, edit.material, edit.condition, edit.description, edit.featured, floor, edit.price, initial, edit.item, edit.gender, edit.age_group, edit.free_shipping ?? null, edit.retail_price === undefined ? item.retail_price : edit.retail_price], tx);
     if (priceChanged) await rows("INSERT INTO price_history(product_id,prior,price,reason) VALUES($1,$2,$3,'manual')", [id, item.price, edit.price], tx);
-    const fields = ["name","brand","category","item","gender","age_group","size","color","material","condition","description","featured","free_shipping","price"] as const;
+    const fields = ["name","brand","category","item","gender","age_group","size","color","material","condition","description","featured","free_shipping","retail_price","price"] as const;
     const changes: Record<string, { before: unknown; after: unknown }> = Object.fromEntries(fields.filter(f => edit[f] !== undefined && item[f] !== edit[f]).map(f => [f, { before: item[f], after: edit[f] }]));
     if (edit.measures && item.submission_id) {
       const before = (await one<{ details: Record<string, string> | null }>("SELECT details FROM submissions WHERE id=$1 FOR UPDATE", [item.submission_id], tx))?.details ?? {};

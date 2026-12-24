@@ -111,11 +111,12 @@ export async function dispatchBatch(user:User,ids:string[],tracking:string,carri
 }
 export type PieceFields = {name:string;category:string;item:string;gender:string;age_group:string;brand:string;size:string;color:string;material:string;condition:string;description:string;details:Record<string,string>};
 /** Cadastra a peça com as fotos. Com `house`, é do próprio brechó: só a equipe pode, vai direto para a loja e não gera contrato nem comissão. */
-export async function createPiece(user:User,fields:PieceFields,images:{mime:string;data:Buffer}[],house?:{price:number;cost:number}) {
+export async function createPiece(user:User,fields:PieceFields,images:{mime:string;data:Buffer}[],house?:{price:number;cost:number;retail?:number|null}) {
   if(house) {
     if(user.role==="cliente") throw new Error("Você não tem permissão para esta ação.");
     if(!Number.isInteger(house.price)||house.price<=0||house.price>100000000) throw new Error("Informe o preço de venda da peça.");
     if(!Number.isInteger(house.cost)||house.cost<0||house.cost>100000000) throw new Error("Informe um custo válido.");
+    if(house.retail!=null&&(!Number.isInteger(house.retail)||house.retail<=house.price||house.retail>100000000)) throw new Error("O valor no varejo precisa ser maior que o preço de venda. Deixe em branco se não souber.");
     if(!images.length) throw new Error("Envie as fotos da peça.");
   }
   return (await database()).transaction(async tx=>{
@@ -128,9 +129,9 @@ export async function createPiece(user:User,fields:PieceFields,images:{mime:stri
       const config=await commercial(tx);
       const floor=Math.min(house.price,Math.max(1,share(house.price,config.floorBps),house.cost));
       await rows("UPDATE submissions SET house=true,status='PUBLISHED',received_at=now() WHERE id=$1",[item.id],tx);
-      await rows(`INSERT INTO products(slug,sku,submission_id,name,brand,category,size,color,material,condition,description,image,initial_price,price,floor,cost,mode,commission_bps,curve,status,item,gender,age_group)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15,'own',0,$16,'available',$17,$18,$19)`,
-        [item.id,"DN-"+randomUUID().toUpperCase(),item.id,fields.name,fields.brand,fields.category,fields.size,fields.color,fields.material,fields.condition,fields.description,"/api/fotos/"+photos[0],house.price,floor,house.cost,JSON.stringify(config.ownCurve),fields.item,fields.gender,fields.age_group],tx);
+      await rows(`INSERT INTO products(slug,sku,submission_id,name,brand,category,size,color,material,condition,description,image,initial_price,price,floor,cost,mode,commission_bps,curve,status,item,gender,age_group,retail_price)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15,'own',0,$16,'available',$17,$18,$19,$20)`,
+        [item.id,"DN-"+randomUUID().toUpperCase(),item.id,fields.name,fields.brand,fields.category,fields.size,fields.color,fields.material,fields.condition,fields.description,"/api/fotos/"+photos[0],house.price,floor,house.cost,JSON.stringify(config.ownCurve),fields.item,fields.gender,fields.age_group,house.retail??null],tx);
       await audit(tx,user.id,"submission",item.id,"publish",{house:true,price:house.price,cost:house.cost});
     }
     return item.id;

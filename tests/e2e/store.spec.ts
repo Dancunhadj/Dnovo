@@ -274,6 +274,7 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  await staff.getByLabel("Preço de venda (R$)").fill("0"); await next();
  await expect(staff.getByLabel("Preço de venda (R$)")).toBeVisible();
  await staff.getByLabel("Preço de venda (R$)").fill("1.350,00"); await next();
+ await staff.getByLabel("Valor no varejo (R$)").fill("2.000,00"); await next();
  await staff.getByLabel("Custo (R$)").fill("400,00"); await next();
  await expect(staff.getByRole("heading",{name:"Confira antes de publicar"})).toBeVisible();
  await staff.getByRole("button",{name:"Publicar na loja"}).click();
@@ -281,6 +282,9 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  await staff.getByRole("link",{name:/Ver anúncio/}).click();
  await expect(staff.getByRole("heading",{name,exact:true})).toBeVisible();
  await expect(staff.getByText("R$ 1.350,00").first()).toBeVisible();
+ await expect(staff.getByText("Economize R$ 650,00")).toBeVisible();
+ await expect(staff.getByText("Preço de referência no varejo: R$ 2.000,00")).toBeVisible();
+ await expect(staff.getByRole("heading",{name:"Sua compra ajuda o planeta"})).toBeVisible();
  const specs=staff.locator(".spec-grid");
  await expect(specs).toContainText("Veste38/40"); await expect(specs).toContainText("Busto88 cm"); await expect(specs).toContainText("Cintura72,5 cm"); await expect(specs).not.toContainText("Quadril");
  await staff.getByRole("link",{name:"Editar peça"}).click();

@@ -31,6 +31,9 @@ CREATE INDEX cart_product_added_idx ON cart(product_id, added_at);`;
 /** Mesmo SQL das migrações 017 (Postgres) / 008 (MySQL): frete grátis por peça. */
 const FREE_SHIPPING_SQL = "ALTER TABLE products ADD COLUMN IF NOT EXISTS free_shipping boolean NOT NULL DEFAULT false;";
 const FREE_SHIPPING_MYSQL = "ALTER TABLE products ADD COLUMN free_shipping BOOLEAN NOT NULL DEFAULT FALSE;";
+/** Mesmo SQL das migrações 022 (Postgres) / 013 (MySQL): preço de referência no varejo. */
+const RETAIL_PRICE_SQL = "ALTER TABLE products ADD COLUMN IF NOT EXISTS retail_price integer CHECK(retail_price IS NULL OR retail_price>0);";
+const RETAIL_PRICE_MYSQL = "ALTER TABLE products ADD COLUMN retail_price BIGINT NULL;";
 /** Mesmo SQL da migração 018 (Postgres): cupons de desconto. */
 const COUPONS_SQL = `CREATE TABLE IF NOT EXISTS coupons (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -79,6 +82,8 @@ async function ensureCatalogColumns(db: Database) {
       if (Number(hold.rows[0]?.n) === 0) await run(CART_HOLD_MYSQL);
       const free = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='products' AND column_name='free_shipping'");
       if (Number(free.rows[0]?.n) === 0) await run(FREE_SHIPPING_MYSQL);
+      const retail = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='products' AND column_name='retail_price'");
+      if (Number(retail.rows[0]?.n) === 0) await run(RETAIL_PRICE_MYSQL);
       const coupons = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='discount'");
       if (Number(coupons.rows[0]?.n) === 0) await run(COUPONS_MYSQL);
       const scope = await db.query<{ n: number }>("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='coupons' AND column_name='scope'");
@@ -87,6 +92,7 @@ async function ensureCatalogColumns(db: Database) {
       // SQL embutido (não depende de ler arquivos no servidor). Mesmo conteúdo da migração 016.
       await run(CART_HOLD_SQL);
       await run(FREE_SHIPPING_SQL);
+      await run(RETAIL_PRICE_SQL);
       await run(COUPONS_SQL);
       await run(await readFile(resolve("supabase/migrations/012_catalog_fields.sql"), "utf8"));
       await run(await readFile(resolve("supabase/migrations/013_customer_profile.sql"), "utf8"));

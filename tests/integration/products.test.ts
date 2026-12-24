@@ -57,6 +57,17 @@ it("só admin e Super Admin editam, e o preço manual sobrevive à reprecificaç
   expect((await one<{ price: number }>("SELECT price FROM products WHERE id=$1", [id])).price).toBe(90000);
 });
 
+it("valor no varejo: exige ser maior que o preço, sobrevive a edições sem o campo e pode ser apagado", async () => {
+  const id = await product("retail-1", "own", 5);
+  const retail = async () => (await one<{ retail_price: number | null }>("SELECT retail_price FROM products WHERE id=$1", [id])).retail_price;
+  await expect(updateProduct(superadmin, id, { ...edit(30000), retail_price: 30000 })).rejects.toThrow("varejo");
+  await updateProduct(superadmin, id, { ...edit(30000), retail_price: 90000 });
+  await updateProduct(superadmin, id, edit(30000));
+  expect(await retail()).toBe(90000);
+  await updateProduct(superadmin, id, { ...edit(30000), retail_price: null });
+  expect(await retail()).toBeNull();
+});
+
 it("respeita o mínimo do contrato na consignação e bloqueia preço de peça vendida", async () => {
   const consigned = await product("cons-1", "consigned", 10);
   await expect(updateProduct(realAdmin, consigned, edit(30000))).rejects.toThrow("mínimo do contrato");
