@@ -25,7 +25,7 @@ export default async function ReturnRequest({ params, searchParams }: { params: 
   const details: Record<ReturnKind, string> = {
     cancel: "O pedido ainda não foi enviado. O valor pago volta inteiro.",
     regret: "Devolução do pedido inteiro. O valor pago volta, com o frete, e o envio é por nossa conta.",
-    defect: "As peças são de segunda mão: sinais normais de uso e detalhes informados no anúncio não contam como defeito. Devolução do pedido inteiro. O valor pago volta e o envio é por nossa conta. Conte abaixo qual peça e qual defeito.",
+    defect: "As peças são de segunda mão: sinais de uso e detalhes informados no anúncio não são defeito. Devolução do pedido inteiro. O valor pago volta e o envio é por nossa conta. Conte abaixo qual peça e qual defeito.",
     credit: `Escolha as peças. O valor volta em DNovoCoin, menos ${brl(EXCHANGE_SHIPPING_CENTS)} do envio. Poste até ${date(exchangeUntil(order))}.`,
   };
   const title = kinds[0] === "cancel" ? "Solicitar cancelamento" : "Solicitar devolução";

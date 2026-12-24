@@ -3300,3 +3300,4 @@ label.check input { width: auto; margin-top: 3px; }
 .return-option small { display: block; margin-top: 4px; color: var(--dim); font-weight: 400; line-height: 1.5; }
 .return-form:not(:has(input[value="credit"]:checked)) .return-pieces { display: none; }
 @media (max-width: 640px) { .returns-tab .row { flex-wrap: wrap; } }
+.return-contact { padding: 14px 16px; border-left: 3px solid var(--olive); border-radius: var(--radius-sm); background: #e8edde; }
