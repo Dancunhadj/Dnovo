@@ -172,21 +172,20 @@ export async function expireSandboxOrders(tx:Queryable) {
   }
 }
 /** Recalcula o frete no servidor (não confia no valor do navegador) para o serviço escolhido no checkout. */
-async function chosenShipping(user:User,postal:string,serviceId:string|undefined) {
+/** Frete da compra: sempre a opção mais barata, escolhida aqui e não pela cliente. */
+async function cheapestShipping(user:User,postal:string) {
   const count=await one<{n:number;paid:number}>(`SELECT count(*)::int n,COALESCE(sum(CASE WHEN p.free_shipping THEN 0 ELSE 1 END),0)::int paid FROM cart c JOIN products p ON p.id=c.product_id WHERE c.user_id=$1 AND p.status IN ${SHOPPABLE_SQL}`,[user.id]);
   const pieces=Number(count?.n??0);
   const paid=Number(count?.paid??0);
   if(!pieces) return null;
   // Peças com promoção de frete grátis não entram na cotação; se todas forem, o frete sai de graça.
   if(!paid) return {option:null,pieces};
-  const options=await quoteShipping(postal,paid);
-  const option=options.find(o=>o.id===serviceId);
-  if(!option) throw new Error("Escolha uma forma de envio.");
+  const [option]=await quoteShipping(postal,paid); // já vem da mais barata para a mais cara
   return {option,pieces};
 }
-export async function reserve(user:User,address:Record<string,unknown>,useCredit:boolean,shippingService?:string,couponCode?:string) {
+export async function reserve(user:User,address:Record<string,unknown>,useCredit:boolean,couponCode?:string) {
   if(!isPaymentEnabled()) throw new Error("Checkout indisponível. O provedor de pagamentos ainda não foi ativado.");
-  const quote=await chosenShipping(user,String(address.postal??""),shippingService);
+  const quote=await cheapestShipping(user,String(address.postal??""));
   const option:ShippingOption|null=quote?.option??null;
   const delivery=option?{...address,shipping:{service:option.id,name:option.name,company:option.company,price:option.priceCents,prazo:formatDays(option)}}:quote?{...address,shipping:{name:"Frete grátis (promoção)",price:0}}:address;
   return (await database()).transaction(async tx=>{

@@ -140,7 +140,8 @@ test("cadastro → consignação → catálogo → sandbox e repasse pendente",a
  await buyer.getByRole("button",{name:"Adicionar ao carrinho"}).click();
  await buyer.getByRole("link",{name:"Continuar para checkout"}).click();
  for(const [label,value] of [["Destinatário","Comprador Sandbox"],["CEP","01310-100"],["Endereço completo","Av. Paulista, 100"],["Cidade","São Paulo"],["UF","SP"]]) await buyer.getByLabel(label,{exact:true}).fill(value);
- await expect(buyer.getByRole("radio",{name:/PAC/})).toBeChecked();
+ await expect(buyer.locator(".shipping-choice")).toContainText("PAC");
+ await expect(buyer.locator(".shipping-choice")).not.toContainText("SEDEX"); // só a mais barata, sem escolha
  await buyer.getByRole("checkbox",{name:/Aceito/}).check();
  await buyer.getByRole("button",{name:"Reservar e revisar pagamento"}).click();
  await expect(buyer).toHaveURL(/\/pedidos\/[a-f0-9-]+$/);

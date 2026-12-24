@@ -33,7 +33,7 @@ beforeAll(async()=>{
  process.env.DNOVO_DEMO="0";
  process.env.SUPERFRETE_TOKEN="teste";
  process.env.SUPERFRETE_CEP_ORIGEM="01001000";
- vi.stubGlobal("fetch",async()=>Response.json([{id:1,name:"PAC",price:FRETE/100,delivery_time:5,company:{name:"Correios"},has_error:false}]));
+ vi.stubGlobal("fetch",async()=>Response.json([{id:2,name:"SEDEX",price:40,delivery_time:1,company:{name:"Correios"},has_error:false},{id:1,name:"PAC",price:FRETE/100,delivery_time:5,company:{name:"Correios"},has_error:false}]));
  client=await actor("client@example.test","cliente");
  admin=await actor("admin@example.test","admin");
  buyerA=await actor("a@example.test","cliente");
@@ -65,7 +65,7 @@ describe("fluxo persistido",()=>{
   await addToCart(buyerA,product);
   expect((await cartHold(product))?.user_id).toBe(buyerA.id);
   await expect(addToCart(buyerB,product)).rejects.toThrow("carrinho de outra cliente");
-  await expect(reserve(buyerB,address,false,"1")).rejects.toThrow("vazio");
+  await expect(reserve(buyerB,address,false)).rejects.toThrow("vazio");
   await rows("UPDATE cart SET added_at=now()-interval '11 minutes' WHERE product_id=$1",[product]);
   expect(await cartHold(product)).toBeUndefined();
   await renewCartHolds(buyerA.id);
@@ -81,7 +81,7 @@ describe("fluxo persistido",()=>{
   // Reservas de carrinho já vencidas: as duas clientes chegam juntas ao checkout.
   await rows("INSERT INTO cart(user_id,product_id,added_at) VALUES($1,$3,'1970-01-01'),($2,$3,'1970-01-01')",[buyerA.id,buyerB.id,product]);
   await (await database()).transaction(tx=>transfer(tx,"test-credit",buyerA.id,"company","promo",4000,"integration"));
-  const contest=await Promise.allSettled([reserve(buyerA,address,true,"1"),reserve(buyerB,address,false,"1")]);
+  const contest=await Promise.allSettled([reserve(buyerA,address,true),reserve(buyerB,address,false)]);
   expect(contest.filter(x=>x.status==="fulfilled")).toHaveLength(1);
   const result=contest.find(x=>x.status==="fulfilled");
   if(!result) throw new Error("Reserva ausente");
@@ -120,7 +120,7 @@ describe("fluxo persistido",()=>{
   const loser=winner.id===buyerA.id?buyerB:buyerA;
   expect(await one<{status:string}>("SELECT status FROM products WHERE id=$1",[product])).toEqual({status:"sold"});
   expect(await rows("SELECT * FROM cart WHERE product_id=$1",[product])).toHaveLength(0);
-  await expect(reserve(loser,address,false,"1")).rejects.toThrow("vazio");
+  await expect(reserve(loser,address,false)).rejects.toThrow("vazio");
   expect(await canViewSoldProduct(null,{id:product})).toBe(false);
   expect(await canViewSoldProduct(loser,{id:product})).toBe(false);
   expect(await canViewSoldProduct(winner,{id:product})).toBe(true);
@@ -264,7 +264,7 @@ describe("pagamentos Mercado Pago", () => {
     VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Bolsa MP','Marca','Bolsas','U','Preta','Couro','Excelente','Teste',10000,10000,7500,4000,'own','[0,500,1000,1500,2000,2500]','available',true)
     RETURNING id`, [client.id])).id;
    await rows("INSERT INTO cart VALUES($1,$2)", [mpBuyer.id, prodId]);
-   const mpOrderId = await reserve(mpBuyer,address,false,"1");
+   const mpOrderId = await reserve(mpBuyer,address,false);
    const mpOrder = await one<{ external_amount: number }>("SELECT external_amount FROM orders WHERE id=$1", [mpOrderId]);
 
    await Promise.all([
@@ -284,7 +284,7 @@ describe("pagamentos Mercado Pago", () => {
     VALUES(gen_random_uuid()::text,gen_random_uuid()::text,$1,'Sapato MP','Marca','Calçados','37','Marrom','Couro','Excelente','Teste',10000,10000,7500,4000,'own','[0,500,1000,1500,2000,2500]','available',true)
     RETURNING id`, [client.id])).id;
    await rows("INSERT INTO cart VALUES($1,$2)", [mpBuyer.id, lateProdId]);
-   const lateOrderId = await reserve(mpBuyer,address,false,"1");
+   const lateOrderId = await reserve(mpBuyer,address,false);
    const lateOrder = await one<{ external_amount: number }>("SELECT external_amount FROM orders WHERE id=$1", [lateOrderId]);
    await rows("UPDATE orders SET status='cancelled' WHERE id=$1", [lateOrderId]);
    await rows("UPDATE reservations SET active=false WHERE order_id=$1", [lateOrderId]);
@@ -388,7 +388,7 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
 
   const cbBuyer = await actor("cashback-buyer@example.test", "cliente");
   await rows("INSERT INTO cart VALUES($1,$2)", [cbBuyer.id, smallProd]);
-  const smallOrderId = await reserve(cbBuyer,address,false,"1");
+  const smallOrderId = await reserve(cbBuyer,address,false);
   const smallOrder = await one<{ external_amount: number; cashback_amount: number }>(
    "SELECT external_amount, cashback_amount FROM orders WHERE id=$1",
    [smallOrderId],
@@ -398,7 +398,7 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   expect((await balances(cbBuyer.id)).promo ?? 0).toBe(0);
 
   await rows("INSERT INTO cart VALUES($1,$2)", [cbBuyer.id, eligibleProd]);
-  const eligibleOrderId = await reserve(cbBuyer,address,false,"1");
+  const eligibleOrderId = await reserve(cbBuyer,address,false);
   const eligibleOrder = await one<{ external_amount: number; cashback_amount: number }>(
    "SELECT external_amount, cashback_amount FROM orders WHERE id=$1",
    [eligibleOrderId],
@@ -427,7 +427,7 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
    transfer(tx, "seed-coin-" + coinBuyer.id, coinBuyer.id, "company", "principal", 18000, "integration"),
   );
   await rows("INSERT INTO cart VALUES($1,$2)", [coinBuyer.id, consignedProd]);
-  const coinOrderId = await reserve(coinBuyer,address,true,"1");
+  const coinOrderId = await reserve(coinBuyer,address,true);
   const coinOrder = await one<{ subtotal: number; external_amount: number }>(
    "SELECT subtotal, external_amount FROM orders WHERE id=$1",
    [coinOrderId],
@@ -448,8 +448,12 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   const freeOrder = await one<{ shipping: number }>("SELECT shipping FROM orders WHERE id=$1", [await reserve(shipBuyer, address, false)]);
   expect(freeOrder.shipping).toBe(0);
   await rows("INSERT INTO cart VALUES($1,$2)", [shipBuyer.id, paidProd.id]);
-  const paidOrder = await one<{ shipping: number }>("SELECT shipping FROM orders WHERE id=$1", [await reserve(shipBuyer, address, false, "1")]);
+  const paidOrder = await one<{ shipping: number }>("SELECT shipping FROM orders WHERE id=$1", [await reserve(shipBuyer, address, false)]);
   expect(paidOrder.shipping).toBe(FRETE);
+ });
+ it("cobra sempre a transportadora mais barata, sem escolha da cliente", async () => {
+  const [order] = await rows<{ address: { shipping: { name: string; price: number } } }>("SELECT address FROM orders WHERE shipping>0 ORDER BY created_at DESC LIMIT 1");
+  expect(order.address.shipping).toMatchObject({ name: "PAC", price: FRETE });
  });
  it("aplica cupom de desconto no checkout, uma vez por cliente e respeitando o limite", async () => {
   const { createCoupon } = await import("../../lib/coupons");
@@ -459,12 +463,12 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   const [prod, prod2] = await rows<{ id: string; price: number }>("SELECT id,price FROM products WHERE status='available' AND owner_id IS DISTINCT FROM $1 AND free_shipping ORDER BY id LIMIT 2", [buyer.id]).then(async r => r.length >= 2 ? r : rows<{ id: string; price: number }>("UPDATE products SET free_shipping=true WHERE id IN (SELECT id FROM products WHERE status='available' AND owner_id IS DISTINCT FROM $1 ORDER BY id LIMIT 2) RETURNING id,price", [buyer.id]));
   if (!prod || !prod2) throw new Error("SEM PECAS");
   await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod.id]);
-  await expect(reserve(buyer, address, false, undefined, "NAOEXISTE")).rejects.toThrow("Cupom inválido");
-  const orderId = await reserve(buyer, address, false, undefined, " teste10 ");
+  await expect(reserve(buyer, address, false, "NAOEXISTE")).rejects.toThrow("Cupom inválido");
+  const orderId = await reserve(buyer, address, false, " teste10 ");
   const order = await one<{ subtotal: number; discount: number; external_amount: number; coupon_code: string }>("SELECT subtotal,discount,external_amount,coupon_code FROM orders WHERE id=$1", [orderId]);
   expect(order).toEqual({ subtotal: prod.price, discount: Math.floor(prod.price / 10), external_amount: prod.price - Math.floor(prod.price / 10), coupon_code: "TESTE10" });
   await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod2.id]);
-  await expect(reserve(buyer, address, false, undefined, "TESTE10")).rejects.toThrow("já usou");
+  await expect(reserve(buyer, address, false, "TESTE10")).rejects.toThrow("já usou");
  });
  it("cupom de frete abate o frete cotado", async () => {
   const { createCoupon } = await import("../../lib/coupons");
@@ -474,11 +478,11 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   // Libera peças de reservas anteriores do teste (o checkout expira reservas vencidas).
   await rows("UPDATE orders SET expires_at=now()-interval '1 minute' WHERE status='pending'");
   await rows("UPDATE products SET free_shipping=false");
-  await reserve(buyer, address, false, "1").catch(() => null);
+  await reserve(buyer, address, false).catch(() => null);
   const prod = await one<{ id: string; price: number }>("SELECT id,price FROM products WHERE status='available' AND NOT free_shipping AND owner_id IS DISTINCT FROM $1 ORDER BY id LIMIT 1", [buyer.id]);
   if (!prod) throw new Error("SEM PECAS");
   await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod.id]);
-  const order = await one<{ shipping: number; discount: number; shipping_discount: number; external_amount: number }>("SELECT shipping,discount,shipping_discount,external_amount FROM orders WHERE id=$1", [await reserve(buyer, address, false, "1", "frete50")]);
+  const order = await one<{ shipping: number; discount: number; shipping_discount: number; external_amount: number }>("SELECT shipping,discount,shipping_discount,external_amount FROM orders WHERE id=$1", [await reserve(buyer, address, false, "frete50")]);
   expect(order).toEqual({ shipping: FRETE, discount: 0, shipping_discount: Math.floor(FRETE / 2), external_amount: prod.price + FRETE - Math.floor(FRETE / 2) });
  });
  it("cupom de boas-vindas zera o frete só na conta da pessoa, uma vez e por sete dias", async () => {
@@ -491,17 +495,17 @@ describe("DNovoCoin, parâmetros de cálculo e promoções de cashback", () => {
   expect((await createWelcomeCoupon(other.id)).code).not.toBe(code);
   await rows("UPDATE orders SET expires_at=now()-interval '1 minute' WHERE status='pending'");
   await rows("UPDATE products SET free_shipping=false");
-  await reserve(buyer, address, false, "1").catch(() => null);
+  await reserve(buyer, address, false).catch(() => null);
   const prod = await one<{ id: string; price: number }>("SELECT id,price FROM products WHERE status='available' AND owner_id IS DISTINCT FROM $1 ORDER BY id LIMIT 1", [buyer.id]);
   if (!prod) throw new Error("SEM PECAS");
   await rows("INSERT INTO cart VALUES($1,$2)", [other.id, prod.id]);
-  await expect(reserve(other, address, false, "1", code)).rejects.toThrow("pessoal");
+  await expect(reserve(other, address, false, code)).rejects.toThrow("pessoal");
   await rows("DELETE FROM cart WHERE user_id=$1", [other.id]);
   await rows("INSERT INTO cart VALUES($1,$2)", [buyer.id, prod.id]);
   await rows("UPDATE coupons SET expires_at=now()-interval '1 minute' WHERE code=$1", [code]);
-  await expect(reserve(buyer, address, false, "1", code)).rejects.toThrow("expirou");
+  await expect(reserve(buyer, address, false, code)).rejects.toThrow("expirou");
   await rows("UPDATE coupons SET expires_at=now()+interval '1 day' WHERE code=$1", [code]);
-  const id = await reserve(buyer, address, false, "1", code);
+  const id = await reserve(buyer, address, false, code);
   expect(await one("SELECT shipping,discount,shipping_discount,external_amount FROM orders WHERE id=$1", [id])).toEqual({ shipping: FRETE, discount: 0, shipping_discount: FRETE, external_amount: prod.price });
   const { redeemableCoupon } = await import("../../lib/coupons");
   await expect((await database()).transaction((tx) => redeemableCoupon(code, buyer.id, prod.price, FRETE, tx))).rejects.toThrow(/esgotou|já usou/);
