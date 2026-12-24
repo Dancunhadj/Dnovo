@@ -662,62 +662,6 @@ header {
   border-radius: var(--radius-pill);
 }
 
-/* Banner DNovoCoin */
-.coin-banner-section {
-  padding-top: 32px;
-}
-
-.coin-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  flex-wrap: wrap;
-  padding: clamp(22px, 3.5vw, 36px);
-  background: radial-gradient(circle at top right, #3a4734 0%, #242b20 70%);
-  color: #f8f6f3;
-  border: 1px solid rgba(203, 161, 104, 0.45);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-}
-
-.coin-banner-copy {
-  flex: 1 1 420px;
-  min-width: 0;
-}
-
-.coin-banner-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
-  background: rgba(203, 161, 104, 0.16);
-  border: 1px solid rgba(203, 161, 104, 0.45);
-  color: var(--gold);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  margin-bottom: 12px;
-}
-
-.coin-banner h2 {
-  font-size: clamp(1.375rem, 1.1rem + 1.1vw, 2rem);
-  line-height: 1.2;
-  color: #fcfaf6;
-}
-
-.coin-banner p {
-  margin-top: 10px;
-  font-size: 0.9375rem;
-  color: #e4ded3;
-  max-width: 62ch;
-}
-
-.coin-banner-actions {
-  flex-shrink: 0;
-}
-
 .detail-pricing {
   margin-block: 14px;
   display: grid;
@@ -1916,12 +1860,6 @@ dd {
   .newsletter > div {
     flex-direction: column;
   }
-  .coin-banner-actions {
-    width: 100%;
-  }
-  .coin-banner-actions .button {
-    width: 100%;
-  }
   .curve-inputs-grid {
     grid-template-columns: 1fr;
   }
@@ -2099,7 +2037,7 @@ body.menu-open {
   .status,
   .proof-card,
   .hero-modern,
-  .coin-banner,
+  .home-banner,
   .cashback-callout,
   .sim-box {
     border: 1px solid ButtonText;
@@ -3199,20 +3137,28 @@ label.check input { width: auto; margin-top: 3px; }
 .planet-impact details p { margin-top: 8px; }
 .planet-impact a { text-decoration: underline; }
 
-/* ---------- Banner rotativo da moda circular (home) ---------- */
-.eco-banner-section { padding-top: 18px; }
-.eco-banner { position: relative; overflow: hidden; background: #e8edde; border: 1px solid #cfd8c1; border-radius: var(--radius-lg); }
-.eco-banner-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
-.eco-banner-track::-webkit-scrollbar { display: none; }
-.eco-slide { flex: 0 0 100%; display: grid; grid-template-columns: 1.4fr 1fr; min-height: 300px; scroll-snap-align: start; scroll-snap-stop: always; }
-.eco-slide-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 36px clamp(24px, 4vw, 56px) 76px; }
-.eco-slide-copy h2 { max-width: 22ch; font-size: clamp(1.625rem, 1.2rem + 1.7vw, 2.5rem); line-height: 1.12; color: var(--olive-dark); }
-.eco-slide-copy p { margin: 12px 0 20px; max-width: 52ch; color: var(--dim); }
-.eco-slide-photo { position: relative; }
-.eco-slide-photo img { object-fit: cover; object-position: center 22%; }
-.eco-banner-controls { position: absolute; left: clamp(14px, 3.4vw, 46px); bottom: 14px; display: flex; align-items: center; color: var(--olive-dark); font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.eco-banner-controls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
-.eco-banner-controls button:hover { background: rgba(83, 96, 75, 0.16); }
+/* ---------- Banner rotativo da home: moda circular e DNovoCoin ---------- */
+.home-banner-section { padding-top: 18px; }
+.home-banner { position: relative; overflow: hidden; background: #e8edde; border: 1px solid #cfd8c1; border-radius: var(--radius-lg); }
+.home-banner-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.home-banner-track::-webkit-scrollbar { display: none; }
+.home-slide { flex: 0 0 100%; display: grid; grid-template-columns: 1.4fr 1fr; min-height: 300px; scroll-snap-align: start; scroll-snap-stop: always; }
+.home-slide-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 36px clamp(24px, 4vw, 56px) 76px; }
+.home-slide-copy h2 { max-width: 22ch; font-size: clamp(1.625rem, 1.2rem + 1.7vw, 2.5rem); line-height: 1.12; color: var(--olive-dark); }
+.home-slide-copy p { margin-top: 12px; max-width: 56ch; color: var(--dim); }
+.home-slide-copy .button { margin-top: 20px; }
+.home-slide[data-tone="dark"] { background: radial-gradient(circle at top right, #3a4734 0%, #242b20 70%); }
+.home-slide[data-tone="dark"] h2 { color: #fcfaf6; }
+.home-slide[data-tone="dark"] p { color: #e4ded3; }
+.home-slide-photo { position: relative; }
+.home-slide-photo img { object-fit: cover; object-position: center 22%; }
+.home-banner-controls { position: absolute; left: clamp(14px, 3.4vw, 46px); bottom: 14px; display: flex; align-items: center; color: var(--olive-dark); font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.home-banner-controls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.home-banner-controls button:hover { background: rgba(83, 96, 75, 0.16); }
+.home-banner[data-tone="dark"] .home-banner-controls { color: #fcfaf6; }
+.home-banner[data-tone="dark"] .home-banner-controls button:hover { background: rgba(252, 250, 246, 0.16); }
+.home-banner[data-tone="dark"] button:focus-visible,
+.home-slide[data-tone="dark"] a:focus-visible { outline-color: var(--gold); }
 
 /* ---------- Página Moda circular ---------- */
 .eco-page { padding-bottom: 76px; }
@@ -3255,6 +3201,30 @@ label.check input { width: auto; margin-top: 3px; }
 .eco-wears .eco-wears-maybe { stroke-dasharray: 3 13; }
 .eco-wears p { margin-top: 16px; max-width: 58ch; color: #e2dcd0; }
 
+.eco-abroad { display: grid; grid-template-columns: 1fr 1fr; gap: 28px clamp(32px, 6vw, 96px); align-items: center; padding-bottom: clamp(48px, 7vw, 88px); }
+.eco-abroad p { margin-top: 16px; max-width: 52ch; color: var(--dim); }
+.eco-abroad ul { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; }
+.eco-abroad li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font-size: 0.9375rem; }
+.eco-abroad i { flex: 0 0 100%; height: 12px; overflow: hidden; border-radius: var(--radius-pill); background: #e8edde; }
+.eco-abroad b { display: block; height: 100%; border-radius: inherit; background: var(--olive); }
+
+.eco-paths { padding-top: clamp(48px, 7vw, 88px); }
+.eco-paths-lead p { margin-top: 14px; max-width: 68ch; color: var(--dim); }
+.eco-paths ul { display: grid; grid-template-columns: 1fr 1fr; gap: 36px clamp(32px, 6vw, 96px); margin: 36px 0 0; padding: 0; list-style: none; }
+.eco-paths li { padding-top: 18px; border-top: 1px solid var(--line); }
+.eco-paths li p { margin-top: 10px; color: var(--dim); }
+.eco-paths li .eco-tip { padding: 12px 16px; background: #e8edde; border-radius: var(--radius-sm); color: var(--olive-dark); font-size: 0.9375rem; }
+
+/* Descarte: as dunas são ilustração, não foto do lugar */
+.eco-waste { position: relative; overflow: hidden; background: var(--sand); }
+.eco-waste .wrap { position: relative; z-index: 1; padding-block: clamp(48px, 6vw, 80px) clamp(150px, 17vw, 250px); }
+.eco-waste-lead { display: grid; grid-template-columns: 1fr 1fr; gap: 20px clamp(32px, 6vw, 96px); align-items: end; }
+.eco-waste-lead p { color: var(--dim); max-width: 56ch; }
+.eco-waste ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px clamp(18px, 2.5vw, 36px); margin: 36px 0 0; padding: 0; list-style: none; }
+.eco-waste li { padding-top: 16px; border-top: 2px solid var(--olive); font-size: 0.9375rem; line-height: 1.5; }
+.eco-waste li strong { display: block; margin-bottom: 6px; font: 500 clamp(1.5rem, 1.1rem + 1.1vw, 2.125rem)/1.15 var(--serif); font-variant-numeric: lining-nums; color: var(--olive-dark); }
+.eco-waste svg { position: absolute; inset: auto 0 -1px; width: 100%; height: clamp(120px, 15vw, 220px); }
+
 .eco-actions ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 40px); margin: 28px 0 0; padding: 0; list-style: none; }
 .eco-actions li { display: flex; flex-direction: column; align-items: flex-start; }
 .eco-actions li p { flex: 1; margin: 10px 0 8px; color: var(--dim); }
@@ -3290,18 +3260,22 @@ label.check input { width: auto; margin-top: 3px; }
   .eco-phases,
   .eco-wears .wrap,
   .eco-calc,
+  .eco-waste-lead,
+  .eco-abroad,
   .eco-honest { grid-template-columns: minmax(0, 1fr); }
+  .eco-waste ul { grid-template-columns: 1fr 1fr; }
   .eco-wears svg { max-width: 220px; }
 }
 
 @media (max-width: 640px) {
-  .eco-slide { grid-template-columns: 1fr; grid-template-rows: 150px 1fr; }
-  .eco-slide-photo { order: -1; }
-  .eco-slide-copy { justify-content: flex-start; padding: 20px 18px 70px; }
-  .eco-slide-copy p { font-size: 0.9375rem; }
-  .eco-banner-controls { left: 8px; bottom: 10px; }
+  .home-slide { grid-template-columns: 1fr; grid-template-rows: 150px 1fr; }
+  .home-slide-photo { order: -1; }
+  .home-slide-copy { justify-content: flex-start; padding: 20px 18px 70px; }
+  .home-slide-copy p { font-size: 0.9375rem; }
+  .home-banner-controls { left: 8px; bottom: 10px; }
   .eco-hero-visual { padding: 0; }
   .eco-hero-photo { height: 300px; }
   .eco-label { position: relative; left: auto; bottom: auto; width: min(290px, 88%); margin: -96px auto 0; }
-  .eco-actions ul { grid-template-columns: 1fr; gap: 32px; }
+  .eco-actions ul,
+  .eco-paths ul { grid-template-columns: 1fr; gap: 32px; }
 }

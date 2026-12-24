@@ -1,13 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Coins, RefreshCw, ScanLine, ShieldCheck, Sparkles, Tag } from "lucide-react";
+import { ArrowRight, RefreshCw, ScanLine, ShieldCheck, Sparkles, Tag } from "lucide-react";
 import { rows } from "../lib/db";
 import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, releaseExpiredReservations, type Product } from "../lib/shop";
 import { commercial } from "../lib/workflow";
 import { brandLogoVersions } from "../lib/brands";
 import { BrandLogo } from "./brand-logo";
 import { subscribe } from "./actions";
-import { EcoBanner } from "./eco-banner";
+import { HomeBanner } from "./home-banner";
 import { categoryLinks, Notice, PieceImage, ProductCard, slogan, TextLink } from "./ui";
 
 export const dynamic = "force-dynamic";
@@ -89,7 +89,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </div>
       </section>
 
-      <EcoBanner />
+      <HomeBanner />
 
       <nav className="wrap category-shortcuts" aria-label="Comprar por categoria">
         {categoryLinks.map(([name, slug]) => {
@@ -107,26 +107,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           );
         })}
       </nav>
-
-      <section className="wrap coin-banner-section" aria-label="Comunidade DNovoCoin">
-        <div className="coin-banner">
-          <div className="coin-banner-copy">
-            <span className="coin-banner-kicker">
-              <Coins size={15} aria-hidden="true" /> DNOVOCOIN · MOEDA DA COMUNIDADE
-            </span>
-            <h2>Troque as roupas que você já não usa por DNovoCoin</h2>
-            <p>
-              Nesse mês de lançamento receba 10% de bônus sobre o valor da troca em DNovoCoin. Depois, use seu saldo para comprar outras peças com 10% de desconto.
-            </p>
-            <p>Todas as peças têm preços em reais e em DNovoCoin.</p>
-          </div>
-          <div className="coin-banner-actions">
-            <Link className="button button-gold" href="/venda">
-              Trocar minhas peças <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-      </section>
 
       <section className="wrap section home-new">
         <Notice query={query} />
