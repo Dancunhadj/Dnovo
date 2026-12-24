@@ -89,8 +89,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </div>
       </section>
 
-      <HomeBanner />
-
       <nav className="wrap category-shortcuts" aria-label="Comprar por categoria">
         {categoryLinks.map(([name, slug]) => {
           const cover = products.find((item) => item.category === name && item.image)?.image || categoryPhotos[slug];
@@ -107,6 +105,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           );
         })}
       </nav>
+
+      <HomeBanner />
 
       <section className="wrap section home-new">
         <Notice query={query} />
