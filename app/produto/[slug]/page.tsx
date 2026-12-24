@@ -162,6 +162,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               </div>
             ))}
           </dl>
+          <p className="muted">As medidas podem sofrer variações.</p>
           {flaws && (
             <section className="piece-flaws">
               <h2>Defeitos e sinais de uso</h2>
