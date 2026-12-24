@@ -37,7 +37,7 @@ test("acervo e filtros em viewport móvel",async({page})=>{
 test("banner rotativo leva à página de moda circular",async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await page.goto("/");
- const banner=page.getByRole("region",{name:"Moda circular"});
+ const banner=page.getByRole("region",{name:"Destaques"});
  await banner.getByRole("button",{name:"Pausar banner"}).click();
  await expect(banner.getByRole("link",{name:"Conheça a moda circular"})).toBeInViewport();
  await banner.getByRole("button",{name:"Banner anterior"}).click();
