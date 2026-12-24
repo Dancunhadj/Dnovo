@@ -1,5 +1,7 @@
 "use server";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { processUploadedPhotos } from "../lib/images";
 import { completePasswordReset, createPasswordReset, currentUser, endSession, hashPassword, startSession, verifyPassword, assertPermission, type User } from "../lib/auth";
@@ -9,6 +11,7 @@ import { addToCart, confirmPayment, fulfill, initiateMercadoPagoCheckout, delete
 import { ageGroups, conditions, genders, pieceOrigins, share } from "../domain/rules";
 import { addCategory, addItem, isCatalogPair, removeCategory, removeItem, renameCategory, renameItem } from "../lib/catalog";
 import { sendMail, testSmtp } from "../lib/mailer";
+import { sendNewsletterWelcome, subscribeEmail, unsubscribeToken } from "../lib/newsletter";
 import { parseMeasures } from "../domain/measures";
 import { parseProfile, ProfileError } from "../domain/customer";
 import { parseBrlToCents, parsePercentToBps } from "../lib/money";
@@ -31,6 +34,13 @@ function result(path:string,key:string,message:string):never {
   redirect(safeRoute(base)+"?"+params);
 }
 
+async function limitAttempts(key:string,max:number) {
+  const rate=await one<{count:number}>(`INSERT INTO attempts VALUES($1,1,now()+interval '15 minutes') ON CONFLICT(key) DO UPDATE SET
+      count=CASE WHEN attempts.until<=now() THEN 1 ELSE attempts.count+1 END,
+      until=CASE WHEN attempts.until<=now() THEN now()+interval '15 minutes' ELSE attempts.until END RETURNING count`,[key]);
+  if(rate.count>max) throw new Error("Aguarde alguns minutos antes de tentar novamente.");
+}
+
 export async function authenticate(form:FormData) {
   const register=form.get("mode")==="register";
   const path=register?"/cadastro":"/login";
@@ -38,10 +48,7 @@ export async function authenticate(form:FormData) {
     const email=emailSchema.parse(form.get("email"));
     const password=text(register?8:1,128).parse(form.get("password"));
     const key=createHash("sha256").update(email).digest("hex");
-    const rate=await one<{count:number}>(`INSERT INTO attempts VALUES($1,1,now()+interval '15 minutes') ON CONFLICT(key) DO UPDATE SET
-      count=CASE WHEN attempts.until<=now() THEN 1 ELSE attempts.count+1 END,
-      until=CASE WHEN attempts.until<=now() THEN now()+interval '15 minutes' ELSE attempts.until END RETURNING count`,[key]);
-    if(rate.count>12) throw new Error("Aguarde alguns minutos antes de tentar novamente.");
+    await limitAttempts(key,12);
     let id:string;
     if(register) {
       const name=text(2,100).parse(form.get("name"));
@@ -223,10 +230,21 @@ export async function orderAction(form:FormData) {
   if(redirectUrl) redirect(redirectUrl);
   result(path,"ok","Pedido atualizado.");
 }
-export async function subscribe(form:FormData) {
-  try { await rows("INSERT INTO newsletter(email) VALUES($1) ON CONFLICT DO NOTHING",[emailSchema.parse(form.get("email"))]); }
-  catch(error) { result("/","erro",fail(error)); }
-  result("/","ok","Inscrição realizada.");
+export async function subscribe(_previous:{ok:boolean;message:string}|null,form:FormData) {
+  try {
+    const email=emailSchema.parse(form.get("email"));
+    const ip=(await headers()).get("x-forwarded-for")?.split(",")[0].trim();
+    if(ip) await limitAttempts(createHash("sha256").update("newsletter:"+ip).digest("hex"),10);
+    const token=await subscribeEmail(email);
+    if(token) after(()=>sendNewsletterWelcome(email,token));
+  } catch(error) { return {ok:false,message:error instanceof z.ZodError?"Informe um e-mail válido.":fail(error)}; }
+  return {ok:true,message:"Inscrição realizada."};
+}
+export async function unsubscribe(form:FormData) {
+  const code=String(form.get("codigo")??"");
+  try { await unsubscribeToken(uuid.parse(code)); }
+  catch(error) { result("/newsletter/sair","erro",error instanceof z.ZodError?"Link de cancelamento inválido.":fail(error)); }
+  result("/newsletter/sair","ok","Inscrição cancelada. Você não receberá mais a newsletter.");
 }
 export async function walletAction(form:FormData) {
   try {

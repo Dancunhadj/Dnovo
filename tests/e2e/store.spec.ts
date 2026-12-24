@@ -351,3 +351,19 @@ test("admin vê todos os usuários e pode ocultar os funcionários",async({page}
  await page.getByLabel("Ocultar funcionários").uncheck();
  await expect(rows).toHaveCount(total);
 });
+test("newsletter: confirmação junto do formulário e lista no admin",async({page})=>{
+ await page.goto("/");
+ const form=page.locator(".newsletter");
+ await form.getByLabel("Seu e-mail").fill("leitora@example.test");
+ await form.getByRole("button",{name:"Inscrever-se"}).click();
+ await expect(form.getByRole("status")).toHaveText("Inscrição realizada.");
+ await expect(form.getByRole("status")).toBeInViewport();
+ await login(page,"admin@demo.dnovo.test");
+ await page.goto("/admin/newsletter");
+ await expect(page.getByRole("cell",{name:"leitora@example.test"})).toBeVisible();
+ const csv=await page.request.get("/admin/newsletter/csv");
+ expect(await csv.text()).toContain("leitora@example.test");
+ await page.goto("/newsletter/sair?codigo=00000000-0000-4000-8000-000000000000");
+ await page.getByRole("button",{name:"Cancelar inscrição"}).click();
+ await expect(page.getByRole("status")).toContainText("Inscrição cancelada");
+});
