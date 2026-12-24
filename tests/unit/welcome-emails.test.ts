@@ -15,6 +15,7 @@ it("escapa o nome digitado pela pessoa no HTML", () => {
 
 it("newsletter leva o link de descadastro", () => {
   const mail = newsletterWelcome("abc");
+  expect(mail.subject).toBe("Bem-vindo(a) à newsletter da D Novo");
   expect(mail.html).toContain("/newsletter/sair?codigo=abc");
   expect(mail.text).toContain("/newsletter/sair?codigo=abc");
 });
