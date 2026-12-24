@@ -2,15 +2,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUser } from "../../lib/auth";
 import { one,rows } from "../../lib/db";
-import { date,options,type Option } from "../../domain/rules";
+import { date } from "../../domain/rules";
 import { readProfile } from "../../domain/customer";
-import { SellerShippingCalculator } from "../shipping-calculator";
-import { labelAction, registerInbound } from "../actions";
+import { labelAction } from "../actions";
 import { brl } from "../../domain/rules";
 import { PIECES_PER_BOX, isShippingConfigured } from "../../lib/shipping";
 import { isPaymentEnabled } from "../../lib/payments/mercadopago";
 import { labelPieces, listLabels, senderFrom } from "../../lib/inbound-labels";
-import { InboundLabelForm } from "../inbound-label-form";
+import { ShippingDecision } from "../shipping-decision";
 import { DropOffPoints } from "../drop-off-points";
 import { SubmitButton } from "../submit-button";
 import { Empty,Notice,PageTitle,TextLink } from "../ui";
@@ -20,7 +19,7 @@ export default async function Inbound({searchParams}:{searchParams:Promise<Recor
  const user=await currentUser();
  if(!user) redirect("/login");
  const [eligible,shipments,brand,query,ficha,labels]=await Promise.all([
-  rows<{id:string;name:string;option:Option}>(`SELECT s.id,s.name,a.option FROM submissions s
+  rows<{id:string;name:string}>(`SELECT s.id,s.name FROM submissions s
     JOIN LATERAL (SELECT id FROM proposals WHERE submission_id=s.id ORDER BY version DESC LIMIT 1) p ON true
     JOIN acceptances a ON a.proposal_id=p.id WHERE s.owner_id=$1 AND s.status='PROPOSAL_ACCEPTED' ORDER BY s.name`,[user.id]),
   rows<{id:string;tracking:string;carrier:string;dispatched_at:string;expected:number;received:number}>(`SELECT i.*,count(s.id)::int expected,count(s.received_at)::int received
@@ -33,7 +32,7 @@ export default async function Inbound({searchParams}:{searchParams:Promise<Recor
  const sender=senderFrom(user.name,user.email,ficha?.profile);
  const postal=readProfile(ficha?.profile).postal??"";
  const canBuy=isPaymentEnabled()&&isShippingConfigured();
- return <div className="wrap page"><TextLink href="/conta">Minha conta</TextLink><PageTitle title="Meus envios"><p>Reúna peças com propostas aceitas em um mesmo pacote. O envio até o D Novo é por sua conta.</p></PageTitle><Notice query={query}/>
+ return <div className="wrap page"><TextLink href="/conta">Minha conta</TextLink><PageTitle title="Meus envios"><p>Com o valor aprovado, simule o frete e escolha como enviar as peças até o D Novo. O envio é por sua conta.</p></PageTitle><Notice query={query}/>
   {labels.filter(l=>l.status!=="dispatched").map(l=>{
    const names=labelPieces(l).map(id=>eligible.find(e=>e.id===id)?.name).filter(Boolean);
    const button=(action:string,label:string,primary=false)=><form action={labelAction}><input type="hidden" name="id" value={l.id}/><input type="hidden" name="action" value={action}/><SubmitButton className={primary?"button primary":"button"}>{label}</SubmitButton></form>;
@@ -46,16 +45,7 @@ export default async function Inbound({searchParams}:{searchParams:Promise<Recor
      <div className="inline"><a className="button primary" href={"/api/etiquetas/"+l.id} target="_blank" rel="noreferrer">Imprimir etiqueta</a>{names.length>0&&button("dispatch","Já postei")}</div>
      <DropOffPoints postal={sender?.postal_code??postal} company={l.company}/></>}
    </section>;})}
-  {unlabeled.length>0&&(canBuy&&sender?<InboundLabelForm key={unlabeled.map(e=>e.id).join()} pieces={unlabeled.map(({id,name})=>({id,name}))} postal={sender.postal_code} max={PIECES_PER_BOX}/>:<>
-   {canBuy&&<p className="notice"><span>Para comprar a etiqueta, complete nome e sobrenome, telefone e endereço.</span> <Link className="text-link" href="/meus-dados">Completar meus dados</Link></p>}
-   <SellerShippingCalculator initialCep={postal} choosePieces/></>)}
-  {unlabeled.length>0&&<details className="panel narrow"><summary>Já tenho uma etiqueta ou postei por conta própria</summary><form action={registerInbound} className="stack">
-   <p>O frete é pago por você. Identifique a embalagem com o código do lote registrado abaixo e separe as peças internamente.</p>
-   <p>{brand.value.inboundAddress||"Endereço de recebimento pendente de configuração."}</p>
-   {unlabeled.map(item=><label key={item.id}><input name="pieces" type="checkbox" value={item.id}/>{item.name} · {options[item.option]}</label>)}
-   <div className="fields"><label>Transportadora<input name="carrier" required maxLength={100}/></label><label>Código de rastreamento<input name="tracking" minLength={4} maxLength={70} required/></label></div>
-   <button className="button primary">Registrar lote</button>
-  </form></details>}
+  {unlabeled.length>0&&<ShippingDecision key={unlabeled.map(e=>e.id).join()} pieces={unlabeled} postal={sender?.postal_code??postal} max={PIECES_PER_BOX} ready={Boolean(sender)} canBuy={canBuy} address={brand.value.inboundAddress}/>}
   <section className="panel"><h3>Lotes registrados</h3>{shipments.length?shipments.map(s=><div className="row" key={s.id}><div><strong>{s.tracking}</strong><p className="muted">{s.carrier||"Transportadora não informada"} · {date(s.dispatched_at)} · <code>{s.id}</code></p></div><span>{s.received}/{s.expected} recebidas</span></div>):<Empty>Você ainda não registrou envios. Veja suas <Link href="/conta#pecas">peças cadastradas</Link>.</Empty>}</section>
  </div>;
 }

@@ -146,6 +146,7 @@ export async function submitPiece(form:FormData):Promise<{error:string}|void> {
 }
 export async function pieceAction(form:FormData) {
   const path=safeRoute(String(form.get("back")??"/conta"));
+  let toShip=false;
   try {
     const values=Object.fromEntries([...form.entries()].filter((entry):entry is [string,string]=>typeof entry[1]==="string"));
     for (const key of ["resale", "floor", "direct"] as const) {
@@ -167,7 +168,10 @@ export async function pieceAction(form:FormData) {
         )
       : [];
     await advance(await user(),uuid.parse(values.id),values.action,values,inspectionPhotos);
+    // Valor aprovado: a vendedora segue direto para simular o frete e escolher o envio.
+    toShip=values.action==="respond"&&(await one<{status:string}>("SELECT status FROM submissions WHERE id=$1",[values.id]))?.status==="PROPOSAL_ACCEPTED";
   } catch(error) { result(path,"erro",fail(error)); }
+  if(toShip) result("/envios","ok","Valor aprovado. Agora escolha como enviar a peça.");
   result(path,"ok","Etapa registrada.");
 }
 export async function productAction(form:FormData) {
