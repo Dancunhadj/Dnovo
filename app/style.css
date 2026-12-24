@@ -3302,3 +3302,6 @@ label.check input { width: auto; margin-top: 3px; }
 @media (max-width: 640px) { .returns-tab .row { flex-wrap: wrap; } }
 .return-contact { padding: 14px 16px; border-left: 3px solid var(--olive); border-radius: var(--radius-sm); background: #e8edde; }
 .return-policy .text-link { font-size: inherit; }
+.piece-flaws { margin-block: 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
+.piece-flaws h2 { font-size: 1.125rem; margin-bottom: 6px; }
+.piece-flaws p { white-space: pre-line; overflow-wrap: anywhere; }

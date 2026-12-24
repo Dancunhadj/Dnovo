@@ -6,6 +6,7 @@ import { one, rows } from "../../../../lib/db";
 import { PRODUCT_STATUS_SQL } from "../../../../lib/shop";
 import { getCatalog } from "../../../../lib/catalog";
 import { brl, conditions } from "../../../../domain/rules";
+import { privateFlaws, publicFlaws } from "../../../../domain/measures";
 import { MeasureFields } from "../../../measure-fields";
 import { CategoryFields } from "../../../category-fields";
 import { productDeleteAction, productEditAction } from "../../../actions";
@@ -34,6 +35,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
   ]);
   if (!item) notFound();
   const priceLocked = item.status !== "available";
+  const pendingFlaws = privateFlaws(item.details);
   const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
   return (
     <div className="wrap page">
@@ -57,6 +59,12 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
           <label>Material<input name="material" defaultValue={item.material} maxLength={120} /></label>
           <label>Estado<select name="condition" defaultValue={item.condition}>{conditions.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label className="span-2">Descrição<textarea name="description" defaultValue={item.description} required minLength={4} maxLength={2000} rows={6} /></label>
+          {item.submission_id && <>
+            <label className="span-2">Defeitos e sinais de uso<textarea name="flaws" defaultValue={pendingFlaws || publicFlaws(item.details)} maxLength={1000} rows={3} /></label>
+            {pendingFlaws
+              ? <label className="span-2"><input type="checkbox" name="publish_flaws" />Mostrar este texto no anúncio. Ele foi escrito como registro interno e ainda não aparece; revise antes de marcar.</label>
+              : <><input type="hidden" name="publish_flaws" value="on" /><p className="span-2 muted">Aparece no anúncio. Deixe em branco se não houver.</p></>}
+          </>}
           <label>
             Preço (R$)
             <input name="price" defaultValue={money(item.price)} inputMode="decimal" required readOnly={priceLocked} />
