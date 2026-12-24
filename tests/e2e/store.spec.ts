@@ -34,6 +34,22 @@ test("acervo e filtros em viewport móvel",async({page})=>{
  await page.getByRole("article").first().getByRole("link").first().click();
  await expect(page.getByRole("form",{name:"Compra rápida"})).toBeVisible();
 });
+test("banner rotativo leva à página de moda circular",async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/");
+ const banner=page.getByRole("region",{name:"Moda circular"});
+ await banner.getByRole("button",{name:"Pausar banner"}).click();
+ await expect(banner.getByRole("link",{name:"Conheça a moda circular"})).toBeInViewport();
+ await banner.getByRole("button",{name:"Banner anterior"}).click();
+ await banner.getByRole("link",{name:"Fazer a conta"}).click();
+ await expect(page).toHaveURL(/\/moda-circular#calculadora$/);
+ const result=page.getByRole("status").filter({hasText:"litros de água"});
+ await expect(result).toContainText("3 peças usadas");
+ await expect(result).toContainText("780 litros");
+ await page.getByRole("button",{name:"Adicionar Vestido"}).click();
+ await expect(result).toContainText("4 peças usadas");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+});
 test("cadastro → consignação → catálogo → sandbox e repasse pendente",async({browser,request,baseURL})=>{
  const seller=await browser.newPage({baseURL});
  const admin=await browser.newPage({baseURL});

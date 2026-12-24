@@ -7,6 +7,7 @@ import { commercial } from "../lib/workflow";
 import { brandLogoVersions } from "../lib/brands";
 import { BrandLogo } from "./brand-logo";
 import { subscribe } from "./actions";
+import { EcoBanner } from "./eco-banner";
 import { categoryLinks, Notice, PieceImage, ProductCard, slogan, TextLink } from "./ui";
 
 export const dynamic = "force-dynamic";
@@ -87,6 +88,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           </div>
         </div>
       </section>
+
+      <EcoBanner />
 
       <nav className="wrap category-shortcuts" aria-label="Comprar por categoria">
         {categoryLinks.map(([name, slug]) => {
