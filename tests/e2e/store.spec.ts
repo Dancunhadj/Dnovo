@@ -225,6 +225,7 @@ test("perfil adm acessa abas de configuração e promoções de cashback", async
 test("super admin edita peça e catálogo filtra por gênero e item",async({page,browser})=>{
  await login(page,"superadmin@demo.dnovo.test");
  await page.goto("/produto/acervo-1");
+ await expect(page.getByText("As medidas podem sofrer variações.")).toBeVisible();
  await page.getByRole("link",{name:"Editar peça"}).click();
  await expect(page).toHaveURL(/\/admin\/produtos\/[a-f0-9-]+$/);
  await page.getByLabel("Nome",{exact:true}).fill("Trench coat editado E2E");

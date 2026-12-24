@@ -161,6 +161,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               </div>
             ))}
           </dl>
+          <p className="muted">As medidas podem sofrer variações.</p>
           {impact && <PlanetImpact impact={impact} />}
           {item.demo && <p className="muted">Peça demonstrativa · imagem ilustrativa</p>}
         </section>
