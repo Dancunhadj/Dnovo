@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rows } from "./db";
 import { sendMail } from "./mailer";
+import { WELCOME_SUBJECT, welcomeHtml, welcomeText } from "./newsletter-welcome";
 
 export type Subscriber = { email: string; consented_at: string };
 
@@ -18,20 +19,12 @@ export async function unsubscribeToken(token: string) {
 
 export function sendNewsletterWelcome(email: string, token: string) {
   const siteUrl = (process.env.DNOVO_SITE_URL?.trim() || "https://dnovo.com.br").replace(/\/+$/, "");
+  const unsubscribeUrl = `${siteUrl}/newsletter/sair?codigo=${token}`;
   return sendMail({
     to: email,
-    subject: "Bem-vindo(a) à newsletter da D Novo",
-    text: [
-      "Olá!",
-      "",
-      "Sua inscrição na newsletter da D Novo está confirmada. Você vai receber por aqui novidades da curadoria e seleções especiais.",
-      "",
-      `Conheça as peças disponíveis: ${siteUrl}/comprar`,
-      "",
-      "Equipe D Novo",
-      "",
-      `Não quer mais receber? Cancele a inscrição: ${siteUrl}/newsletter/sair?codigo=${token}`,
-    ].join("\n"),
+    subject: WELCOME_SUBJECT,
+    text: welcomeText(siteUrl, unsubscribeUrl),
+    html: welcomeHtml(siteUrl, unsubscribeUrl),
   });
 }
 
