@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PieceImage } from "./ui-image";
 import { AlertCircle, ArrowRight, CheckCircle2, Coins, Heart, PackageOpen } from "lucide-react";
 import { productAction } from "./actions";
-import { brl, DEFAULT_COIN_DISCOUNT_BPS, dnovoCoinFromPrice, statusNames } from "../domain/rules";
+import { brl, DEFAULT_COIN_DISCOUNT_BPS, dnovoCoinFromPrice, statusNames, retailSaving } from "../domain/rules";
 import { formatBpsPercent } from "../lib/money";
 import type { Product } from "../lib/shop";
 import type { ReactNode } from "react";
@@ -69,6 +69,7 @@ export function ProductCard({
 }) {
   const badge = item.status === "available" ? null : statusNames[item.status] ?? item.status;
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
+  const saving = retailSaving(item);
   const coinDiscountBps = coinConfig?.coinDiscountBps ?? DEFAULT_COIN_DISCOUNT_BPS;
   return (
     <article className="product-card">
@@ -116,6 +117,7 @@ export function ProductCard({
             </>
           )}
         </div>
+        {saving > 0 && <span className="saving-tag">Economize {brl(saving)}</span>}
         <div className="coin-price">
           <Coins size={14} aria-hidden="true" />
           <span>{dnovoCoinFromPrice(item.price, coinConfig)}</span>
