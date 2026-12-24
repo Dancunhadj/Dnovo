@@ -6,7 +6,7 @@ import { currentUser, permitted } from "../../../lib/auth";
 import { formatBpsPercent } from "../../../lib/money";
 import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, canViewSoldProduct, cartHold, releaseExpiredReservations, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
-import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
+import { brl, dnovoCoinFromPrice, retailSaving } from "../../../domain/rules";
 import { listMeasures, publicFlaws } from "../../../domain/measures";
 import { pieceImpact } from "../../../domain/impact";
 import { productAction } from "../../actions";
@@ -56,7 +56,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
   const href = "/produto/" + slug;
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
 
-  const retail = item.retail_price && item.retail_price > item.price ? item.retail_price : null;
+  const saving = retailSaving(item);
   const flaws = publicFlaws(submission?.details);
   const impact = pieceImpact(item.category, item.item);
 
@@ -90,9 +90,9 @@ export default async function ProductPage({ params, searchParams }: Params) {
                   <span className="discount-tag">-{discount}%</span>
                 </>
               )}
-              {retail && <span className="saving-tag">Economize {brl(retail - item.price)}</span>}
+              {saving > 0 && <span className="saving-tag">Economize {brl(saving)}</span>}
             </div>
-            {retail && <p className="retail-price">Preço de referência no varejo: {brl(retail)}</p>}
+            {saving > 0 && <p className="retail-price">Preço de referência no varejo: {brl(item.price + saving)}</p>}
             <div className="coin-price detail-coin-price">
               <Coins size={16} aria-hidden="true" />
               <strong>{dnovoCoinFromPrice(item.price, config)}</strong>

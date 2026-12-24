@@ -313,6 +313,10 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  await expect(flaws).toContainText("Pequena mancha no forro.");
  const specs=staff.locator(".spec-grid");
  await expect(specs).toContainText("Veste38/40"); await expect(specs).toContainText("Busto88 cm"); await expect(specs).toContainText("Cintura72,5 cm"); await expect(specs).not.toContainText("Quadril");
+ const listing=staff.url();
+ await staff.goto("/comprar?q="+encodeURIComponent(name));
+ await expect(staff.getByRole("article").filter({hasText:name})).toContainText("Economize R$ 650,00");
+ await staff.goto(listing);
  await staff.getByRole("link",{name:"Editar peça"}).click();
  await expect(staff.getByLabel("Cintura (cm)")).toHaveValue("72,5");
  await expect(staff.getByLabel("Busto (cm)")).toHaveValue("88");

@@ -163,5 +163,9 @@ export function splitCredits(subtotal: number, balances: Record<string,number>, 
   const financial = Math.min(Math.max(0, balances.financial ?? 0), subtotal-promo-principal);
   return { promo, principal, financial };
 }
+/** Quanto se economiza em relação ao preço de uma peça nova. Zero quando a equipe não informou o valor no varejo. */
+export function retailSaving(item: { price: number; retail_price?: number | null }) {
+  return Math.max(0, (item.retail_price ?? 0) - item.price);
+}
 export const brl = (value: number) => new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(value/100);
 export const date = (value: string | Date) => new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(value));
