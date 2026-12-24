@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { User } from "../../lib/auth";
 import { database, one, rows } from "../../lib/db";
-import { cancelLabel, confirmLabelPayment, createLabel, dispatchLabel, issueLabel, labelAvailability, lastLabelFailure, type InboundLabel } from "../../lib/inbound-labels";
+import { cancelLabel, confirmLabelPayment, createLabel, dispatchLabel, issueLabel, issueWaitingLabels, lastLabelFailure, type InboundLabel } from "../../lib/inbound-labels";
 
 let directory: string;
 let seller: User;
@@ -64,16 +64,29 @@ it("só compra a etiqueta depois do pagamento, uma única vez, no sentido vended
   expect(await label(id)).toMatchObject({ status: "dispatched" });
 });
 
-it("não cobra quando o saldo SuperFrete não cobre a etiqueta, nem por peça de outra pessoa", async () => {
+it("cobra mesmo sem saldo no SuperFrete, emite sozinha depois da recarga e não cobra de novo", async () => {
   const id = await piece();
   balance = 5;
-  await expect(createLabel(seller, [id], "1")).rejects.toThrow("indisponível");
-  expect((await lastLabelFailure())?.etapa).toBe("saldo_superfrete");
-  expect(await labelAvailability(seller)).toMatchObject({ limitCents: 500 });
-  await expect(createLabel({ ...seller, role: "superadmin" }, [id], "1")).rejects.toThrow("Recarregue");
+  failCheckout = true;
+  await createLabel(seller, [id], "1");
+  const { id: labelId } = await label(id);
+  await confirmLabelPayment(labelId, "p2", 1800, "sandbox");
+  expect(await label(id)).toMatchObject({ status: "paid", payment_id: "p2" });
+  expect(await issueWaitingLabels()).toBe(0);
+  expect(count("/checkout")).toBe(1); // sem saldo, a fila nem tenta comprar
   balance = 500;
+  failCheckout = false;
+  expect(await issueWaitingLabels()).toBe(1);
+  expect(await label(id)).toMatchObject({ status: "issued", payment_id: "p2", error: null });
+  expect(count("/cart")).toBe(1);
+  expect(await issueWaitingLabels()).toBe(0);
+});
+
+it("recusa peça de outra pessoa e registra a etapa da falha", async () => {
+  const id = await piece();
   await expect(createLabel(other, [id], "1")).rejects.toThrow("peças próprias");
   expect(await label(id)).toBeUndefined();
+  expect((await lastLabelFailure())?.etapa).toBe("registro");
 });
 
 it("mantém o pagamento quando o SuperFrete falha e reaproveita a etiqueta na nova tentativa", async () => {

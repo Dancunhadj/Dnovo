@@ -8,7 +8,7 @@ import { labelAction } from "../actions";
 import { brl } from "../../domain/rules";
 import { PIECES_PER_BOX, isShippingConfigured } from "../../lib/shipping";
 import { isPaymentEnabled } from "../../lib/payments/mercadopago";
-import { labelAvailability, labelPieces, listLabels, senderFrom } from "../../lib/inbound-labels";
+import { labelBalance, labelPieces, listLabels, senderFrom } from "../../lib/inbound-labels";
 import { ShippingDecision } from "../shipping-decision";
 import { DropOffPoints } from "../drop-off-points";
 import { SubmitButton } from "../submit-button";
@@ -32,7 +32,7 @@ export default async function Inbound({searchParams}:{searchParams:Promise<Recor
  const sender=senderFrom(user.name,user.email,ficha?.profile);
  const postal=readProfile(ficha?.profile).postal??"";
  const canBuy=isPaymentEnabled()&&isShippingConfigured();
- const availability=canBuy&&sender&&unlabeled.length?await labelAvailability(user):{limitCents:null,message:""};
+ const balanceCents=canBuy&&sender&&unlabeled.length?await labelBalance():null;
  return <div className="wrap page"><TextLink href="/conta">Minha conta</TextLink><PageTitle title="Meus envios"><p>Com o valor aprovado, simule o frete e escolha como enviar as peças até o D Novo. O envio é por sua conta.</p></PageTitle><Notice query={query}/>
   {labels.filter(l=>l.status!=="dispatched").map(l=>{
    const names=labelPieces(l).map(id=>eligible.find(e=>e.id===id)?.name).filter(Boolean);
@@ -40,13 +40,13 @@ export default async function Inbound({searchParams}:{searchParams:Promise<Recor
    return <section className="panel stack narrow inbound-label" key={l.id}><h3>{l.status==="pending"?"Falta pagar a etiqueta":l.status==="refund_due"?"Pagamento em reembolso":l.status==="issued"?"Etiqueta pronta":"Pagamento confirmado"}</h3>
     <p>{l.service_name} · {brl(l.price)}{names.length>0&&<> · {names.join(", ")}</>}</p>
     {l.status==="pending"&&<><p className="muted">Se você já pagou, a confirmação aparece aqui em instantes. Atualize a página.</p><div className="inline">{l.checkout_url&&<a className="button primary" href={l.checkout_url}>Pagar com Mercado Pago</a>}{process.env.DNOVO_PAYMENT_SANDBOX==="1"&&button("pay_sandbox","Simular pagamento Pix",true)}{button("cancel","Trocar forma de envio")}</div></>}
-    {(l.status==="paid"||l.status==="issuing")&&<><p>A etiqueta ainda está sendo emitida.</p>{button("issue","Gerar etiqueta agora",true)}</>}
+    {(l.status==="paid"||l.status==="issuing")&&<><p>Recebemos seu pagamento e estamos preparando a etiqueta. Avisaremos por e-mail quando estiver pronta para imprimir. Você não paga de novo.</p>{user.role!=="cliente"&&<p className="muted">Equipe: a etiqueta espera a carteira do SuperFrete. Depois da recarga, ela sai sozinha em até 5 minutos.</p>}{button("issue","Verificar agora")}</>}
     {l.status==="refund_due"&&<p>As peças já tinham outra etiqueta ou já foram enviadas. Nossa equipe vai devolver este pagamento.</p>}
     {l.status==="issued"&&<>{l.tracking&&<p>Rastreamento: <strong>{l.tracking}</strong></p>}<p>Imprima, cole na caixa e leve ao ponto de postagem. Depois, toque em Já postei.</p>
      <div className="inline"><a className="button primary" href={"/api/etiquetas/"+l.id} target="_blank" rel="noreferrer">Imprimir etiqueta</a>{names.length>0&&button("dispatch","Já postei")}</div>
      <DropOffPoints postal={sender?.postal_code??postal} company={l.company}/></>}
    </section>;})}
-  {unlabeled.length>0&&<ShippingDecision key={unlabeled.map(e=>e.id).join()} pieces={unlabeled} postal={sender?.postal_code??postal} max={PIECES_PER_BOX} ready={Boolean(sender)} canBuy={canBuy} availability={availability} address={brand.value.inboundAddress}/>}
+  {unlabeled.length>0&&<ShippingDecision key={unlabeled.map(e=>e.id).join()} pieces={unlabeled} postal={sender?.postal_code??postal} max={PIECES_PER_BOX} ready={Boolean(sender)} canBuy={canBuy} balanceCents={balanceCents} staff={user.role!=="cliente"} address={brand.value.inboundAddress}/>}
   <section className="panel"><h3>Lotes registrados</h3>{shipments.length?shipments.map(s=><div className="row" key={s.id}><div><strong>{s.tracking}</strong><p className="muted">{s.carrier||"Transportadora não informada"} · {date(s.dispatched_at)} · <code>{s.id}</code></p></div><span>{s.received}/{s.expected} recebidas</span></div>):<Empty>Você ainda não registrou envios. Veja suas <Link href="/conta#pecas">peças cadastradas</Link>.</Empty>}</section>
  </div>;
 }

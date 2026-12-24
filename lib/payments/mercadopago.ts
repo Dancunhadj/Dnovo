@@ -42,6 +42,16 @@ async function mpRequest<T>(path: string, init: RequestInit): Promise<T> {
   return data as T;
 }
 
+/** Diagnóstico para /api/health: a conta responde e o endereço de retorno está certo? Sem expor dados. */
+export async function mercadoPagoStatus() {
+  if (!isMercadoPagoConfigured()) return "nao_configurado";
+  if (!siteBaseUrl().startsWith("https://")) return "falta_DNOVO_SITE_URL";
+  try {
+    await mpRequest("/users/me", { method: "GET" });
+    return isMercadoPagoSandboxToken() ? "ok_teste" : "ok";
+  } catch { return "recusou_o_acesso"; }
+}
+
 export async function createCheckoutPreference(params: {
   orderId: string;
   buyerEmail: string;

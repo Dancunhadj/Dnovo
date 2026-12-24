@@ -44,20 +44,12 @@ async function shippable(tx: Queryable, owner: string, pieces: string[]) {
   return pieces.every((id) => found.some((f) => f.id === id));
 }
 
-type Stage = "dados" | "frete" | "conta_superfrete" | "saldo_superfrete" | "registro" | "mercado_pago";
+type Stage = "dados" | "frete" | "conta_superfrete" | "registro" | "mercado_pago";
 const UNAVAILABLE = "A compra de etiqueta está indisponível no momento. Tente mais tarde ou envie por conta própria.";
-/** Motivo real para a equipe; a cliente vê só que está indisponível. */
-const accountProblem = (user: User, stage: "conta_superfrete" | "saldo_superfrete") => user.role === "cliente" ? UNAVAILABLE
-  : stage === "saldo_superfrete" ? "O saldo da carteira do SuperFrete da D Novo não cobre esta etiqueta. Recarregue no painel do SuperFrete. As clientes veem só que está indisponível."
-  : "A conta SuperFrete da D Novo não está pronta para emitir etiquetas. Confira o cadastro no painel do SuperFrete.";
 
-/** Para avisar antes do clique: até quanto a carteira cobre (null = sem limite conhecido) e o texto quando não cobre. */
-export async function labelAvailability(user: User): Promise<{ limitCents: number | null; message: string }> {
-  try {
-    const account = await labelAccount();
-    if (account.status !== "pronta") return { limitCents: 0, message: accountProblem(user, "conta_superfrete") };
-    return { limitCents: account.balanceCents, message: accountProblem(user, "saldo_superfrete") };
-  } catch { return { limitCents: 0, message: UNAVAILABLE }; }
+/** Quanto a carteira do SuperFrete cobre agora (null = desconhecido). Não impede o pagamento: só avisa que a etiqueta pode demorar. */
+export async function labelBalance(): Promise<number | null> {
+  try { return (await labelAccount()).balanceCents; } catch { return null; }
 }
 
 /** Última falha ao abrir o pagamento de uma etiqueta, para /api/health (só a etapa, sem dados da pessoa). */
@@ -88,13 +80,10 @@ async function openLabelPayment(user: User, ids: string[], service: string, prog
   progress.stage = "frete";
   const option = (await quoteShipping(sender.postal_code, pieces.length, "entrada")).find((o) => o.id === service);
   if (!option) throw new Error("Escolha uma forma de envio.");
-  // Confere a conta SuperFrete antes de cobrar: ninguém paga por uma etiqueta que não pode ser emitida.
+  // O pagamento é para a D Novo e não depende do saldo do SuperFrete. Só o cadastro incompleto impede, porque nenhuma etiqueta sairia.
   progress.stage = "conta_superfrete";
-  const account = await labelAccount();
-  if (account.status !== "pronta" || (account.balanceCents !== null && account.balanceCents < option.priceCents)) {
-    void sendMail({ to: "site@dnovo.com.br", subject: "Etiqueta de envio indisponível no site", text: `Uma vendedora tentou comprar uma etiqueta e não conseguiu. Situação da conta SuperFrete: ${account.status === "pronta" ? "saldo insuficiente" : account.status}.` });
-    if (account.status === "pronta") progress.stage = "saldo_superfrete";
-    throw new Error(accountProblem(user, account.status === "pronta" ? "saldo_superfrete" : "conta_superfrete"));
+  if ((await labelAccount()).status !== "pronta") {
+    throw new Error(user.role === "cliente" ? UNAVAILABLE : "A conta SuperFrete da D Novo não está pronta para emitir etiquetas. Confira o cadastro no painel do SuperFrete.");
   }
   progress.stage = "registro";
   const label = await (await database()).transaction(async (tx) => {
@@ -198,13 +187,33 @@ export async function issueLabel(id: string) {
       }
     }
     await rows("UPDATE inbound_labels SET status='issued',error=NULL WHERE id=$1", [id]);
+    if (label.error) await notifyReady(label);
   } catch (error) {
     const detail = error instanceof Error ? error.message + ("detail" in error && error.detail ? ` (${error.detail})` : "") : "erro desconhecido";
     console.error("[dnovo:etiqueta] Falha ao emitir.", id, detail);
     await rows("UPDATE inbound_labels SET status='paid',error=$2 WHERE id=$1 AND status='issuing'", [id, detail.slice(0, 500)]);
-    if (!label.error) void sendMail({ to: "site@dnovo.com.br", subject: "Etiqueta paga e ainda não emitida", text: `A vendedora pagou o frete, mas o SuperFrete não emitiu a etiqueta ${id}. Motivo: ${detail}. Confira o saldo da conta. Ela pode tentar de novo em Meus envios.` });
-    throw new Error("O pagamento está confirmado, mas a etiqueta ainda não foi emitida. Tente de novo em alguns minutos.");
+    if (!label.error) void sendMail({ to: "site@dnovo.com.br", subject: "Etiqueta paga e ainda não emitida", text: `A vendedora pagou o frete, mas o SuperFrete não emitiu a etiqueta ${id}. Motivo: ${detail}. Se for saldo, recarregue a carteira do SuperFrete: a etiqueta sai sozinha em até 5 minutos, sem cobrar a vendedora de novo.` });
+    throw new Error("O pagamento está confirmado, mas a etiqueta ainda não saiu. Avisaremos por e-mail quando estiver pronta. Você não paga de novo.");
   }
+}
+
+/** Avisa a vendedora quando a etiqueta demorou e enfim saiu. */
+async function notifyReady(label: InboundLabel) {
+  const owner = await one<{ email: string; name: string }>("SELECT email,name FROM users WHERE id=$1", [label.owner_id]);
+  if (owner) void sendMail({ to: owner.email, subject: "Sua etiqueta de envio está pronta — D Novo", text: `Olá, ${owner.name}! Sua etiqueta de envio está pronta. Entre em Meus envios para imprimir: ${(process.env.DNOVO_SITE_URL?.trim() || "https://dnovo.com.br").replace(/\/+$/, "")}/envios` });
+}
+
+/** Emite as etiquetas pagas que esperavam saldo, da mais antiga para a mais nova, enquanto a carteira cobrir. */
+export async function issueWaitingLabels() {
+  const waiting = await rows<Pick<InboundLabel, "id" | "price">>("SELECT id,price FROM inbound_labels WHERE status='paid' OR (status='issuing' AND issuing_at<now()-make_interval(mins=>3)) ORDER BY created_at");
+  if (!waiting.length) return 0;
+  let left = (await labelAccount()).balanceCents ?? Infinity;
+  let issued = 0;
+  for (const { id, price } of waiting) {
+    if (Number(price) > left) continue;
+    try { await issueLabel(id); left -= Number(price); issued++; } catch { /* segue na fila */ }
+  }
+  return issued;
 }
 
 /** O rastreio sai pouco depois da compra; busca quando ainda não temos. */
