@@ -210,7 +210,7 @@ export default function CircularFashion() {
           </ul>
         </div>
         <figure>
-          <Image src="/images/deserto-roupas-ilustracao.webp" alt="Ilustração de montes de roupas descartadas em um deserto, com montanhas ao fundo" fill sizes="(max-width: 640px) 220vw, 100vw" />
+          <Image src="/images/montanha-de-roupas-ilustracao.webp" alt="Ilustração de uma montanha de roupas descartadas no deserto, sob céu azul" fill sizes="(max-width: 640px) 220vw, 100vw" />
           <figcaption>Ilustração digital, não é foto do local</figcaption>
         </figure>
       </section>
