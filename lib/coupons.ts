@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { assertPermission, type User } from "./auth";
 import { database, one, rows, type Queryable } from "./db";
 import { audit } from "./workflow";
@@ -8,6 +9,8 @@ export const scopeLabel: Record<CouponScope, string> = { pieces: "nas peças", s
 export type Coupon = {
   id: string; code: string; kind: "percent" | "fixed"; scope: CouponScope; value: number; min_amount: number;
   max_uses: number | null; expires_at: string | null; active: boolean; created_at: string; uses?: number; expired?: boolean;
+  /** Preenchido quando o cupom é pessoal: só essa conta pode usar. */
+  user_id?: string | null; user_name?: string | null;
 };
 
 /** Códigos em maiúsculas, sem espaços: letras, números, - e _. */
@@ -42,7 +45,7 @@ export function describeCoupon(coupon: Pick<Coupon, "kind" | "value"> & { scope?
 const USES_SQL = "(SELECT count(*) FROM orders o WHERE o.coupon_id=c.id AND o.status<>'cancelled')";
 
 export async function listCoupons() {
-  return (await rows<Coupon>(`SELECT c.*,${USES_SQL}::int uses,(c.expires_at IS NOT NULL AND c.expires_at<now()) expired FROM coupons c ORDER BY c.created_at DESC`)).map(c => ({ ...c, uses: Number(c.uses ?? 0) }));
+  return (await rows<Coupon>(`SELECT c.*,u.name user_name,${USES_SQL}::int uses,(c.expires_at IS NOT NULL AND c.expires_at<now()) expired FROM coupons c LEFT JOIN users u ON u.id=c.user_id ORDER BY c.created_at DESC`)).map(c => ({ ...c, uses: Number(c.uses ?? 0) }));
 }
 
 export async function createCoupon(actor: User, input: { code: string; kind: "percent" | "fixed"; scope?: CouponScope; value: number; minAmount: number; maxUses: number | null; expiresAt: string | null }) {
@@ -56,6 +59,21 @@ export async function createCoupon(actor: User, input: { code: string; kind: "pe
   );
   await audit(await database(), actor.id, "coupon", created.id, "created", { code });
   return created.id;
+}
+
+export const WELCOME_COUPON_DAYS = 7;
+/** Fim do dia (horário de Brasília) em que o cupom de boas-vindas vence. */
+export function welcomeCouponExpiry(now = new Date()) {
+  const day = new Date(now.getTime() + WELCOME_COUPON_DAYS * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  return `${day}T23:59:59-03:00`;
+}
+/** Cupom pessoal de frete grátis de quem acabou de criar a conta: um uso, só na conta da pessoa. */
+export async function createWelcomeCoupon(userId: string) {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sem caracteres que se confundem (I, L, O, 0, 1)
+  const code = "FRETE-" + Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
+  const expiresAt = welcomeCouponExpiry();
+  await rows("INSERT INTO coupons(code,kind,value,max_uses,expires_at,scope,user_id) VALUES($1,'percent',10000,1,$2,'shipping',$3)", [code, expiresAt, userId]);
+  return { code, expiresAt };
 }
 
 export async function setCouponActive(actor: User, id: string, active: boolean) {
@@ -78,6 +96,7 @@ export async function redeemableCoupon(code: string, userId: string, subtotal: n
     [normalized], tx,
   );
   if (!coupon || !coupon.active) throw new Error("Cupom inválido ou inativo.");
+  if (coupon.user_id && coupon.user_id !== userId) throw new Error("Este cupom é pessoal e só vale na conta de quem o recebeu.");
   if (coupon.expired) throw new Error("Este cupom expirou.");
   if (subtotal < coupon.min_amount) {
     throw new Error(`Este cupom vale para compras a partir de ${(coupon.min_amount / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`);
