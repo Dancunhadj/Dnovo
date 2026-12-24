@@ -3227,7 +3227,7 @@ label.check input { width: auto; margin-top: 3px; }
 .eco-waste li { padding-top: 16px; border-top: 2px solid var(--olive); font-size: 0.9375rem; line-height: 1.5; }
 .eco-waste li strong { display: block; margin-bottom: 6px; font: 500 clamp(1.5rem, 1.1rem + 1.1vw, 2.125rem)/1.15 var(--serif); font-variant-numeric: lining-nums; color: var(--olive-dark); }
 .eco-waste figure { position: relative; height: clamp(280px, 40vw, 680px); margin: 0; }
-.eco-waste img { object-fit: cover; object-position: 62% 50%; }
+.eco-waste img { object-fit: cover; object-position: 53% 50%; }
 .eco-waste figcaption { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; border-radius: var(--radius-sm); background: rgba(38, 37, 32, 0.78); color: #fcfaf6; font-size: 0.75rem; }
 
 .eco-actions ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 40px); margin: 28px 0 0; padding: 0; list-style: none; }
@@ -3302,3 +3302,6 @@ label.check input { width: auto; margin-top: 3px; }
 @media (max-width: 640px) { .returns-tab .row { flex-wrap: wrap; } }
 .return-contact { padding: 14px 16px; border-left: 3px solid var(--olive); border-radius: var(--radius-sm); background: #e8edde; }
 .return-policy .text-link { font-size: inherit; }
+.piece-flaws { margin-block: 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
+.piece-flaws h2 { font-size: 1.125rem; margin-bottom: 6px; }
+.piece-flaws p { white-space: pre-line; overflow-wrap: anywhere; }

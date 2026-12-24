@@ -20,6 +20,14 @@ export function parseMeasures(form: FormData): Record<string, string> {
   }));
 }
 
+/**
+ * Defeitos e sinais de uso que a compradora vê no anúncio (details.flaws). Cadastros antigos gravaram o texto em
+ * details.defects, quando o campo era só registro interno: ele fica privado até a equipe revisar e publicar.
+ */
+export const publicFlaws = (details?: Record<string, unknown> | null) => typeof details?.flaws === "string" ? details.flaws.trim() : "";
+export const privateFlaws = (details?: Record<string, unknown> | null) =>
+  typeof details?.flaws !== "string" && typeof details?.defects === "string" ? details.defects.trim() : "";
+
 /** Só as medidas preenchidas, prontas para exibir. Nunca devolve os outros detalhes do cadastro (defeitos, uso). */
 export function listMeasures(details?: Record<string, unknown> | null): [string, string][] {
   return measures.flatMap(({ key, short, unit }): [string, string][] => {

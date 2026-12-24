@@ -12,7 +12,7 @@ type Step = { id: string; title: string; hint?: string; optional?: boolean; rend
 const summaryLabels: [string, string][] = [
   ["origin", "Origem"], ["name", "Nome"], ["gender", "Gênero"], ["age_group", "Faixa"], ["category", "Categoria"], ["item", "Item"],
   ["brand", "Marca"], ["size", "Tamanho"], ...measures.map(({ key, label }): [string, string] => [key, label]), ["color", "Cor"], ["material", "Material"], ["condition", "Conservação"],
-  ["usage", "Tempo de uso"], ["documents", "Etiquetas e documentos"], ["description", "Descrição"], ["defects", "Defeitos"], ["price", "Preço de venda (R$)"], ["retail_price", "Valor no varejo (R$)"], ["cost", "Custo (R$)"],
+  ["usage", "Tempo de uso"], ["documents", "Etiquetas e documentos"], ["description", "Descrição"], ["flaws", "Defeitos e sinais de uso"], ["price", "Preço de venda (R$)"], ["retail_price", "Valor no varejo (R$)"], ["cost", "Custo (R$)"],
 ];
 /** As medidas dividem uma única etapa; os outros campos têm a etapa com o próprio nome. */
 const stepOf = (key: string) => key.startsWith("measure_") ? "measures" : key;
@@ -60,7 +60,7 @@ export function PieceWizard({ action, catalog, staff = false, startHouse = false
     !house && { id: "usage", title: "Há quanto tempo você usa?", optional: true, hint: "Ex.: usei 3 vezes, comprei em 2022.", render: () => <input name="usage" aria-label="Tempo de uso" autoComplete="off" /> },
     { id: "documents", title: "Tem etiquetas, embalagem ou nota?", optional: true, hint: "Conte o que acompanha a peça: dust bag, caixa, certificado, nota fiscal.", render: () => <input name="documents" aria-label="Etiquetas, embalagem e documentos" autoComplete="off" /> },
     { id: "description", title: "Descreva a peça", hint: "Modelagem, caimento, detalhes que valorizam. " + (house ? "É o texto que aparece na loja." : "Quanto mais completo, melhor a proposta."), render: () => <textarea name="description" aria-label="Descrição" required minLength={4} /> },
-    { id: "defects", title: "Algum defeito ou sinal de uso?", optional: true, hint: house ? "Fica só no registro interno." : "Ser transparente agiliza a avaliação.", render: () => <textarea name="defects" aria-label="Defeitos ou sinais de uso" /> },
+    { id: "flaws", title: "Algum defeito ou sinal de uso?", optional: true, hint: "Aparece no anúncio, para a compradora saber antes de comprar.", render: () => <textarea name="flaws" aria-label="Defeitos ou sinais de uso" maxLength={1000} /> },
     { id: "photos", title: "Agora, as fotos", hint: "Envie no mínimo 2 fotos: frente e costas. A etiqueta é opcional. Luz natural ajuda muito.", render: () => <Upload /> },
     house && { id: "price", title: "Por quanto vai ser vendida?", hint: "Preço que aparece na loja, em reais.", render: () => <input name="price" aria-label="Preço de venda (R$)" required inputMode="decimal" pattern="[0-9.]*[1-9][0-9.]*(,[0-9]{1,2})?|[0-9.]+,([1-9][0-9]?|0[1-9])" title="Ex.: 350,00" placeholder="350,00" autoComplete="off" /> },
     house && { id: "retail_price", title: "Quanto custa uma nova na loja?", optional: true, hint: "Use o preço real da marca ou de um modelo equivalente. A página da peça mostra quanto a cliente economiza.", render: () => <input name="retail_price" aria-label="Valor no varejo (R$)" inputMode="decimal" pattern="[0-9.]+(,[0-9]{1,2})?" title="Ex.: 1.239,90" placeholder="1.239,90" autoComplete="off" /> },

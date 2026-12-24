@@ -291,7 +291,8 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  await choose("Feminino"); await choose("Adulto"); await choose("Roupas"); await choose("Blazers e alfaiataria");
  for(const [label,value] of [["Marca","Acervo E2E"],["Tamanho","M"],["Cor","Cru"],["Material","Linho"]]) { await staff.getByLabel(label,{exact:true}).fill(value); await next(); if(label==="Tamanho") { await staff.getByLabel("Número que a peça veste").fill("38/40"); await staff.getByLabel("Busto (cm)").fill("88"); await staff.getByLabel("Cintura (cm)").fill("72,5"); await staff.getByLabel("Quadril (cm)").fill("abc"); await next(); await expect(staff.getByLabel("Quadril (cm)")).toBeVisible(); await staff.getByLabel("Quadril (cm)").fill(""); await next(); } }
  await choose("Excelente"); await next();
- await staff.getByLabel("Descrição",{exact:true}).fill("Peça comprada pelo brechó."); await next(); await next();
+ await staff.getByLabel("Descrição",{exact:true}).fill("Peça comprada pelo brechó."); await next();
+ await staff.getByLabel("Defeitos ou sinais de uso").fill("Pequena mancha no forro."); await next();
  for(const label of ["Foto frente","Foto costas"]) await staff.getByLabel(label).setInputFiles("public/images/piece-2.webp");
  await expect(staff.locator(".photo-slot.is-filled")).toHaveCount(2); await next();
  await staff.getByLabel("Preço de venda (R$)").fill("0"); await next();
@@ -308,16 +309,19 @@ test("equipe publica peça do brechó direto na loja, sem comissão",async({brow
  await expect(staff.getByText("Economize R$ 650,00")).toBeVisible();
  await expect(staff.getByText("Preço de referência no varejo: R$ 2.000,00")).toBeVisible();
  await expect(staff.getByRole("heading",{name:"Sua compra ajuda o planeta"})).toBeVisible();
+ const flaws=staff.locator(".piece-flaws");
+ await expect(flaws).toContainText("Pequena mancha no forro.");
  const specs=staff.locator(".spec-grid");
  await expect(specs).toContainText("Veste38/40"); await expect(specs).toContainText("Busto88 cm"); await expect(specs).toContainText("Cintura72,5 cm"); await expect(specs).not.toContainText("Quadril");
  await staff.getByRole("link",{name:"Editar peça"}).click();
  await expect(staff.getByLabel("Cintura (cm)")).toHaveValue("72,5");
  await expect(staff.getByLabel("Busto (cm)")).toHaveValue("88");
  await staff.getByLabel("Ombro (cm)").fill("41"); await staff.getByLabel("Cintura (cm)").fill("");
+ await staff.getByLabel("Defeitos e sinais de uso").fill("");
  await staff.getByRole("button",{name:"Salvar alterações"}).click();
  await expect(staff.getByText("Peça atualizada.")).toBeVisible();
  await staff.getByRole("link",{name:"Ver na loja"}).click();
- await expect(specs).toContainText("Ombro41 cm"); await expect(specs).not.toContainText("Cintura");
+ await expect(specs).toContainText("Ombro41 cm"); await expect(specs).not.toContainText("Cintura"); await expect(flaws).toHaveCount(0);
 });
 test("foto da peça abre inteira em tela cheia, amplia e fecha",async({page})=>{
  await page.goto("/produto/acervo-2");

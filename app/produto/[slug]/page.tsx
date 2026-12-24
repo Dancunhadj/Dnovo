@@ -7,7 +7,7 @@ import { formatBpsPercent } from "../../../lib/money";
 import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, canViewSoldProduct, cartHold, releaseExpiredReservations, type Product } from "../../../lib/shop";
 import { commercial } from "../../../lib/workflow";
 import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
-import { listMeasures } from "../../../domain/measures";
+import { listMeasures, publicFlaws } from "../../../domain/measures";
 import { pieceImpact } from "../../../domain/impact";
 import { productAction } from "../../actions";
 import { Notice, ProductCard, Status } from "../../ui";
@@ -57,6 +57,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
 
   const retail = item.retail_price && item.retail_price > item.price ? item.retail_price : null;
+  const flaws = publicFlaws(submission?.details);
   const impact = pieceImpact(item.category, item.item);
 
   return (
@@ -162,6 +163,12 @@ export default async function ProductPage({ params, searchParams }: Params) {
             ))}
           </dl>
           <p className="muted">As medidas podem sofrer variações.</p>
+          {flaws && (
+            <section className="piece-flaws">
+              <h2>Defeitos e sinais de uso</h2>
+              <p>{flaws}</p>
+            </section>
+          )}
           {impact && <PlanetImpact impact={impact} />}
           {item.demo && <p className="muted">Peça demonstrativa · imagem ilustrativa</p>}
         </section>

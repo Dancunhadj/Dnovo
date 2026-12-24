@@ -137,7 +137,7 @@ export async function submitPiece(form:FormData):Promise<{error:string}|void> {
     const extras=photo("photos_extra");
     if(extras.length>3) throw new Error("Envie no máximo 3 fotos extras (6 no total).");
     const buffers=await processUploadedPhotos([...main.flat(),...tag,...extras],{min:2,max:6});
-    const details={...Object.fromEntries(["usage","defects","documents"].map(k=>[k,String(form.get(k)??"").slice(0,1000)])),...parseMeasures(form)};
+    const details={...Object.fromEntries(["usage","flaws","documents"].map(k=>[k,String(form.get(k)??"").trim().slice(0,1000)])),...parseMeasures(form)};
     id=await createPiece(actor,{...fields,details},buffers,house?{price:parseBrlToCents(form.get("price")),cost:parseBrlToCents(form.get("cost")),retail:parseBrlToCents(form.get("retail_price"))||null}:undefined);
     void sendMail({
       to: "site@dnovo.com.br",
@@ -544,7 +544,7 @@ export async function productEditAction(form: FormData) {
     }).parse(Object.fromEntries(form));
     if (!(await isCatalogPair(fields.category, fields.item))) throw new Error("Escolha um item da categoria selecionada.");
     const price = parseBrlToCents(form.get("price"));
-    await updateProduct(actor, id, { ...fields, price, featured: form.get("featured") === "on", free_shipping: form.get("free_shipping") === "on", retail_price: parseBrlToCents(form.get("retail_price")) || null, measures: form.has("measure_fits") ? parseMeasures(form) : undefined });
+    await updateProduct(actor, id, { ...fields, price, featured: form.get("featured") === "on", free_shipping: form.get("free_shipping") === "on", retail_price: parseBrlToCents(form.get("retail_price")) || null, details: form.has("measure_fits") ? { ...parseMeasures(form), ...(form.get("publish_flaws") === "on" ? { flaws: text(0, 1000).parse(form.get("flaws") ?? "") } : {}) } : undefined });
   } catch (error) {
     result(back, "erro", fail(error));
   }
