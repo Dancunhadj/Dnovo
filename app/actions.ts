@@ -12,6 +12,7 @@ import { ageGroups, conditions, genders, pieceOrigins, share } from "../domain/r
 import { addCategory, addItem, isCatalogPair, removeCategory, removeItem, renameCategory, renameItem } from "../lib/catalog";
 import { sendMail, testSmtp } from "../lib/mailer";
 import { sendNewsletterWelcome, subscribeEmail, unsubscribeToken } from "../lib/newsletter";
+import { accountWelcome } from "../lib/welcome-emails";
 import { parseMeasures } from "../domain/measures";
 import { parseProfile, ProfileError } from "../domain/customer";
 import { parseBrlToCents, parsePercentToBps } from "../lib/money";
@@ -57,11 +58,7 @@ export async function authenticate(form:FormData) {
       const account=await one<{id:string}>("INSERT INTO users(email,name,password,profile,marketing_opt_in,marketing_opt_in_at) VALUES($1,$2,$3,$4,$5,CASE WHEN $5 THEN now() END) ON CONFLICT(email) DO NOTHING RETURNING id",[email,name,await hashPassword(password),JSON.stringify(profile),marketing]);
       if(!account) throw new Error("Não foi possível criar a conta com este e-mail.");
       id=account.id;
-      void sendMail({
-        to: email,
-        subject: "Bem-vindo(a) ao D Novo",
-        text: `Olá, ${name}! Sua conta no D Novo foi criada com sucesso.`,
-      });
+      after(()=>sendMail({to:email,...accountWelcome(name)}));
       void sendMail({
         to: "site@dnovo.com.br",
         subject: "Novo usuário cadastrado — D Novo",

@@ -1,26 +1,57 @@
-/** E-mail de boas-vindas da newsletter. Tabelas e estilos embutidos: é o que os leitores de e-mail aceitam. */
+/** E-mails de boas-vindas (cadastro e newsletter), com o mesmo visual. Tabelas e estilos embutidos: é o que os leitores de e-mail aceitam. */
 const sans = "font-family:Montserrat,'Helvetica Neue',Helvetica,Arial,sans-serif;";
 const serif = "font-family:'Playfair Display',Georgia,'Times New Roman',serif;";
 const categories = [["Roupas", "roupas"], ["Bolsas", "bolsas"], ["Calçados", "calcados"], ["Acessórios", "acessorios"]];
 
-export const WELCOME_SUBJECT = "Bem-vindo(a) à newsletter da D Novo";
+type Message = { subject: string; preview: string; greeting: string; intro: string; reason: string; unsubscribeUrl?: string };
 
-export function welcomeText(siteUrl: string, unsubscribeUrl: string) {
+const siteUrl = () => (process.env.DNOVO_SITE_URL?.trim() || "https://dnovo.com.br").replace(/\/+$/, "");
+const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Depois de criar a conta. */
+export function accountWelcome(name: string) {
+  return build({
+    subject: "Bem-vindo(a) à D Novo",
+    preview: "Sua conta foi criada. Conheça as peças do nosso acervo.",
+    greeting: `por aqui, ${name.trim().split(/\s+/)[0]}.`,
+    intro: "Sua conta foi criada. Agora você pode comprar peças selecionadas pela nossa curadoria e vender as que já não usa, tudo em um só lugar.",
+    reason: "Você recebeu este e-mail porque criou uma conta na D Novo.",
+  });
+}
+
+/** Depois de se inscrever na newsletter. */
+export function newsletterWelcome(token: string) {
+  return build({
+    subject: "Sua inscrição na newsletter da D Novo",
+    preview: "Sua inscrição está confirmada. Conheça as peças do nosso acervo.",
+    greeting: "por aqui.",
+    intro: "Sua inscrição na newsletter está confirmada. Você vai receber em primeira mão as novidades da curadoria e seleções especiais do nosso brechó premium.",
+    reason: "Você recebeu este e-mail porque se inscreveu na newsletter da D Novo.",
+    unsubscribeUrl: `${siteUrl()}/newsletter/sair?codigo=${token}`,
+  });
+}
+
+function build(message: Message) {
+  return { subject: message.subject, text: plain(message, siteUrl()), html: html(message, siteUrl()) };
+}
+
+function plain(message: Message, siteUrl: string) {
   return [
-    "Olá!",
+    `Que bom ter você ${message.greeting}`,
     "",
-    "Sua inscrição na newsletter da D Novo está confirmada. Você vai receber por aqui novidades da curadoria e seleções especiais.",
+    message.intro,
     "",
     `Conheça as peças disponíveis: ${siteUrl}/comprar`,
     `Tem peças que já não usa? Venda na D Novo: ${siteUrl}/venda`,
     "",
     "Equipe D Novo",
     "",
-    `Não quer mais receber? Cancele a inscrição: ${unsubscribeUrl}`,
+    message.reason,
+    ...(message.unsubscribeUrl ? [`Não quer mais receber? Cancele a inscrição: ${message.unsubscribeUrl}`] : []),
   ].join("\n");
 }
 
-export function welcomeHtml(siteUrl: string, unsubscribeUrl: string) {
+function html(message: Message, siteUrl: string) {
   const image = `${siteUrl}/images/email`;
   const button = (href: string, label: string, background: string, color: string) =>
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td bgcolor="${background}" style="border-radius:999px;"><a href="${href}" style="display:inline-block;padding:15px 34px;${sans}font-size:15px;font-weight:600;color:${color};text-decoration:none;">${label}</a></td></tr></table>`;
@@ -32,18 +63,18 @@ export function welcomeHtml(siteUrl: string, unsubscribeUrl: string) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>${WELCOME_SUBJECT}</title>
+<title>${message.subject}</title>
 </head>
 <body style="margin:0;padding:0;background:#f5f1e9;">
-<div style="display:none;max-height:0;overflow:hidden;">Sua inscrição está confirmada. Conheça as peças do nosso acervo.</div>
+<div style="display:none;max-height:0;overflow:hidden;">${message.preview}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f5f1e9">
 <tr><td align="center" style="padding:28px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#fcfaf6" style="max-width:600px;border:1px solid #ddd5c7;border-radius:16px;overflow:hidden;">
 <tr><td align="center" style="padding:26px 24px 22px;"><a href="${siteUrl}" style="${serif}font-size:30px;line-height:1.2;color:#262520;text-decoration:none;">D Novo<span style="color:#cba168;">.</span></a></td></tr>
 <tr><td><a href="${siteUrl}/comprar"><img src="${image}/capa.jpg" width="600" alt="Mulher com casaco e bolsa de couro diante de uma parede clara" style="display:block;width:100%;height:auto;border:0;"></a></td></tr>
 <tr><td align="center" style="padding:40px 32px 36px;">
-<h1 style="margin:0;${serif}font-size:34px;line-height:1.2;font-weight:400;color:#262520;">Que bom ter você <em style="color:#53604b;">por aqui.</em></h1>
-<p style="margin:18px 0 28px;${sans}font-size:16px;line-height:1.65;color:#4d473e;">Sua inscrição está confirmada. Você vai receber em primeira mão as novidades da curadoria e seleções especiais do nosso brechó premium.</p>
+<h1 style="margin:0;${serif}font-size:34px;line-height:1.2;font-weight:400;color:#262520;">Que bom ter você <em style="color:#53604b;">${escape(message.greeting)}</em></h1>
+<p style="margin:18px 0 28px;${sans}font-size:16px;line-height:1.65;color:#4d473e;">${message.intro}</p>
 ${button(`${siteUrl}/comprar`, "Explorar a loja", "#53604b", "#ffffff")}
 </td></tr>
 <tr><td style="padding:0 19px 40px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${tiles}</tr></table></td></tr>
@@ -54,8 +85,8 @@ ${button(`${siteUrl}/venda`, "Vender minhas peças", "#cba168", "#262520")}
 </td></tr>
 <tr><td align="center" style="padding:26px 28px 30px;${sans}font-size:13px;line-height:1.7;color:#4d473e;">
 <a href="${siteUrl}" style="color:#4d473e;">dnovo.com.br</a> &nbsp;·&nbsp; <a href="https://www.instagram.com/dnovo.premium/" style="color:#4d473e;">@dnovo.premium</a><br>
-Você recebeu este e-mail porque se inscreveu na newsletter da D Novo.<br>
-<a href="${unsubscribeUrl}" style="color:#4d473e;">Cancelar inscrição</a>
+${message.reason}${message.unsubscribeUrl ? `<br>
+<a href="${message.unsubscribeUrl}" style="color:#4d473e;">Cancelar inscrição</a>` : ""}
 </td></tr>
 </table>
 </td></tr>
