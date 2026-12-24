@@ -144,6 +144,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div>
               <strong>D Novo</strong>
               <Link href="/sobre">Sobre</Link>
+              <Link href="/moda-circular">Moda circular</Link>
               <Link href="/como-funciona">Como funciona</Link>
               <Link href="/venda">Venda suas peças</Link>
             </div>

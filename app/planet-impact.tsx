@@ -2,7 +2,7 @@ import { Droplet, Leaf, Lightbulb, Trash2 } from "lucide-react";
 import type { Impact } from "../domain/impact";
 
 /** Arredonda para não sugerir precisão que a estimativa não tem. */
-const rounded = (value: number) => new Intl.NumberFormat("pt-BR", { maximumSignificantDigits: value < 10 ? 1 : 2 }).format(value);
+export const rounded = (value: number) => new Intl.NumberFormat("pt-BR", { maximumSignificantDigits: value < 10 ? 1 : 2 }).format(value);
 
 export function PlanetImpact({ impact }: { impact: Impact }) {
   const figures = [
