@@ -3183,3 +3183,18 @@ label.check input { width: auto; margin-top: 3px; }
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Economia e impacto ambiental na página da peça ---------- */
+.detail-info .detail-pricing .price { flex-wrap: wrap; }
+.saving-tag { padding: 4px 10px; border: 1px solid var(--olive); border-radius: var(--radius-sm); color: var(--olive-dark); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.retail-price { margin: 0 0 4px; color: var(--dim); font-size: 0.9375rem; }
+.planet-impact { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.planet-impact h2 { margin: 0 0 6px; font-size: 1.375rem; }
+.planet-impact p { margin: 0; color: var(--dim); font-size: 0.875rem; }
+.planet-impact ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; padding: 0; list-style: none; }
+.planet-impact li { display: flex; align-items: center; gap: 12px; font-size: 0.875rem; }
+.planet-impact li strong { display: block; font-size: 1rem; }
+.planet-icon { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; background: #e8edde; color: var(--olive-dark); }
+.planet-impact summary { cursor: pointer; font-size: 0.875rem; text-decoration: underline; text-underline-offset: 3px; }
+.planet-impact details p { margin-top: 8px; }
+.planet-impact a { text-decoration: underline; }

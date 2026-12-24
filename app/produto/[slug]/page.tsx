@@ -8,8 +8,10 @@ import { NOT_IN_CART_HOLD_SQL, PRODUCT_SELECT, hideDemoSql, canViewSoldProduct, 
 import { commercial } from "../../../lib/workflow";
 import { brl, dnovoCoinFromPrice } from "../../../domain/rules";
 import { listMeasures } from "../../../domain/measures";
+import { pieceImpact } from "../../../domain/impact";
 import { productAction } from "../../actions";
 import { Notice, ProductCard, Status } from "../../ui";
+import { PlanetImpact } from "../../planet-impact";
 import { ProductGallery } from "../../product-gallery";
 import { ShippingCalculator } from "../../shipping-calculator";
 
@@ -54,6 +56,9 @@ export default async function ProductPage({ params, searchParams }: Params) {
   const href = "/produto/" + slug;
   const discount = item.initial_price > item.price ? Math.round((100 * (item.initial_price - item.price)) / item.initial_price) : 0;
 
+  const retail = item.retail_price && item.retail_price > item.price ? item.retail_price : null;
+  const impact = pieceImpact(item.category, item.item);
+
   return (
     <div className="wrap page product-page">
       <nav aria-label="Navegação estrutural" className="breadcrumb muted">
@@ -84,7 +89,9 @@ export default async function ProductPage({ params, searchParams }: Params) {
                   <span className="discount-tag">-{discount}%</span>
                 </>
               )}
+              {retail && <span className="saving-tag">Economize {brl(retail - item.price)}</span>}
             </div>
+            {retail && <p className="retail-price">Preço de referência no varejo: {brl(retail)}</p>}
             <div className="coin-price detail-coin-price">
               <Coins size={16} aria-hidden="true" />
               <strong>{dnovoCoinFromPrice(item.price, config)}</strong>
@@ -154,6 +161,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
               </div>
             ))}
           </dl>
+          {impact && <PlanetImpact impact={impact} />}
           {item.demo && <p className="muted">Peça demonstrativa · imagem ilustrativa</p>}
         </section>
       </div>

@@ -17,7 +17,7 @@ export const metadata = { title: "Editar peça", robots: { index: false, follow:
 
 type Item = {
   id: string; slug: string; sku: string; name: string; brand: string; category: string; item: string; gender: string; age_group: string; size: string; color: string; material: string;
-  condition: string; description: string; image: string | null; price: number; initial_price: number; floor: number; mode: string; status: string; featured: boolean; free_shipping: boolean;
+  condition: string; description: string; image: string | null; price: number; initial_price: number; floor: number; mode: string; status: string; featured: boolean; free_shipping: boolean; retail_price: number | null;
   submission_id: string | null; details: Record<string, unknown> | null;
 };
 const reasons: Record<string, string> = { manual: "Edição manual", depreciation: "Curva de desconto", clearance: "Liquidação" };
@@ -29,7 +29,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!z.uuid().safeParse(id).success) notFound();
   const [item, history] = await Promise.all([
-    one<Item>(`SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,image,price,initial_price,floor,mode,${PRODUCT_STATUS_SQL} status,featured,free_shipping,submission_id,(SELECT s.details FROM submissions s WHERE s.id=p.submission_id) details FROM products p WHERE id=$1`, [id]),
+    one<Item>(`SELECT id,slug,sku,name,brand,category,item,gender,age_group,size,color,material,condition,description,image,price,initial_price,floor,mode,${PRODUCT_STATUS_SQL} status,featured,free_shipping,retail_price,submission_id,(SELECT s.details FROM submissions s WHERE s.id=p.submission_id) details FROM products p WHERE id=$1`, [id]),
     rows<{ prior: number; price: number; reason: string; created_at: string }>("SELECT prior,price,reason,created_at FROM price_history WHERE product_id=$1 ORDER BY created_at DESC LIMIT 10", [id]),
   ]);
   if (!item) notFound();
@@ -61,6 +61,10 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
             Preço (R$)
             <input name="price" defaultValue={money(item.price)} inputMode="decimal" required readOnly={priceLocked} />
           </label>
+          <label>
+            Valor no varejo, peça nova (R$)
+            <input name="retail_price" defaultValue={item.retail_price ? money(item.retail_price) : ""} inputMode="decimal" placeholder="Opcional" />
+          </label>
           <label><input type="checkbox" name="featured" defaultChecked={item.featured} />Destacar na página inicial</label>
           <label><input type="checkbox" name="free_shipping" defaultChecked={Boolean(item.free_shipping)} />Frete grátis (promoção)</label>
           <p className="span-2 muted">
@@ -77,7 +81,7 @@ export default async function AdminProductEditPage({ params, searchParams }: { p
         <aside className="stack">
           <section className="panel">
             <div className="ficha-photo"><PieceImage src={item.image} name={item.name} /></div>
-            <p className="muted">Preço atual {brl(item.price)} · Preço de referência {brl(item.initial_price)}</p>
+            <p className="muted">Preço atual {brl(item.price)} · Preço inicial {brl(item.initial_price)}</p>
           </section>
           {item.status === "available" && (
             <form action={productDeleteAction} className="panel stack danger-zone">
