@@ -164,6 +164,41 @@ type SuperfreteOrder = { status?: string; tracking?: string | null };
 const orderInfo = (id: string) => superfrete<SuperfreteOrder>("/order/info/" + encodeURIComponent(id));
 const isBought = (order: SuperfreteOrder) => ["released", "posted", "delivered"].includes(order.status ?? "");
 
+/**
+ * Compra no SuperFrete a etiqueta de `sender` até o D Novo. O número é salvo antes do pagamento da etiqueta:
+ * repetir com o mesmo `superfreteId` não compra duas vezes.
+ */
+export async function purchaseLabel(input: {
+  superfreteId: string | null; sender: Sender; service: string; tag: string;
+  products: () => Promise<{ name: string; value: number }[]>; save: (superfreteId: string) => Promise<unknown>;
+}) {
+  let superfreteId = input.superfreteId;
+  let order: SuperfreteOrder | null = superfreteId ? await orderInfo(superfreteId) : null;
+  if (order?.status === "canceled") { superfreteId = null; order = null; }
+  if (!superfreteId) {
+    const { destination, status } = await labelAccount();
+    if (!destination) throw new Error("Conta SuperFrete: " + status);
+    const created = await superfrete<{ id?: string }>("/cart", {
+      from: input.sender, to: destination, service: Number(input.service),
+      volumes: { ...STANDARD_BOX },
+      products: (await input.products()).map((i) => ({ name: i.name.slice(0, 100), quantity: 1, unitary_value: Number(i.value) / 100 })),
+      options: { insurance_value: 0, use_insurance_value: false, own_hand: false, receipt: false, tags: [{ tag: input.tag }] },
+      platform: "D Novo",
+    });
+    if (!created.id) throw new Error("SuperFrete não devolveu o número da etiqueta.");
+    superfreteId = created.id;
+    await input.save(superfreteId);
+  }
+  if (order && isBought(order)) return;
+  try { await superfrete("/checkout", { orders: [superfreteId] }); }
+  catch (error) {
+    // A compra pode ter sido concluída mesmo com erro ou demora na resposta.
+    if (!isBought(await orderInfo(superfreteId))) throw error;
+  }
+}
+/** Código de rastreio da etiqueta; sai pouco depois da compra. */
+export const labelTracking = async (superfreteId: string) => (await orderInfo(superfreteId)).tracking?.trim().slice(0, 70) || null;
+
 /** Compra a etiqueta já paga pela vendedora. Só uma execução por vez; repetir não compra duas vezes. */
 export async function issueLabel(id: string) {
   const label = await one<InboundLabel>(`UPDATE inbound_labels SET status='issuing',issuing_at=now()
@@ -171,32 +206,15 @@ export async function issueLabel(id: string) {
   if (!label) return;
   try {
     const pieces = labelPieces(label);
-    let superfreteId = label.superfrete_id;
-    let order: SuperfreteOrder | null = superfreteId ? await orderInfo(superfreteId) : null;
-    if (order?.status === "canceled") { superfreteId = null; order = null; }
-    if (!superfreteId) {
-      const { destination, status } = await labelAccount();
-      if (!destination) throw new Error("Conta SuperFrete: " + status);
-      const items = await rows<{ id: string; name: string; value: number }>(`SELECT s.id,s.name,
-        COALESCE((SELECT p.resale FROM proposals p WHERE p.submission_id=s.id ORDER BY p.version DESC LIMIT 1),100) value FROM submissions s WHERE s.owner_id=$1`, [label.owner_id]);
-      const created = await superfrete<{ id?: string }>("/cart", {
-        from: parse<Sender>(label.sender), to: destination, service: Number(label.service),
-        volumes: { ...STANDARD_BOX },
-        products: items.filter((i) => pieces.includes(i.id)).map((i) => ({ name: i.name.slice(0, 100), quantity: 1, unitary_value: Number(i.value) / 100 })),
-        options: { insurance_value: 0, use_insurance_value: false, own_hand: false, receipt: false, tags: [{ tag: label.id }] },
-        platform: "D Novo",
-      });
-      if (!created.id) throw new Error("SuperFrete não devolveu o número da etiqueta.");
-      superfreteId = created.id;
-      await rows("UPDATE inbound_labels SET superfrete_id=$2 WHERE id=$1", [id, superfreteId]);
-    }
-    if (!order || !isBought(order)) {
-      try { await superfrete("/checkout", { orders: [superfreteId] }); }
-      catch (error) {
-        // A compra pode ter sido concluída mesmo com erro ou demora na resposta.
-        if (!isBought(await orderInfo(superfreteId))) throw error;
-      }
-    }
+    await purchaseLabel({
+      superfreteId: label.superfrete_id, sender: parse<Sender>(label.sender), service: label.service, tag: label.id,
+      products: async () => {
+        const items = await rows<{ id: string; name: string; value: number }>(`SELECT s.id,s.name,
+          COALESCE((SELECT p.resale FROM proposals p WHERE p.submission_id=s.id ORDER BY p.version DESC LIMIT 1),100) value FROM submissions s WHERE s.owner_id=$1`, [label.owner_id]);
+        return items.filter((i) => pieces.includes(i.id));
+      },
+      save: (superfreteId) => rows("UPDATE inbound_labels SET superfrete_id=$2 WHERE id=$1", [id, superfreteId]),
+    });
     await rows("UPDATE inbound_labels SET status='issued',error=NULL WHERE id=$1", [id]);
   } catch (error) {
     const detail = error instanceof Error ? error.message + ("detail" in error && error.detail ? ` (${error.detail})` : "") : "erro desconhecido";
@@ -210,9 +228,9 @@ export async function issueLabel(id: string) {
 /** O rastreio sai pouco depois da compra; busca quando ainda não temos. */
 async function trackingOf(label: InboundLabel) {
   if (label.tracking || !label.superfrete_id || label.status !== "issued") return label.tracking;
-  const tracking = (await orderInfo(label.superfrete_id)).tracking?.trim();
+  const tracking = await labelTracking(label.superfrete_id);
   if (!tracking) return null;
-  await rows("UPDATE inbound_labels SET tracking=$2 WHERE id=$1", [label.id, tracking.slice(0, 70)]);
+  await rows("UPDATE inbound_labels SET tracking=$2 WHERE id=$1", [label.id, tracking]);
   return tracking;
 }
 
@@ -222,7 +240,7 @@ export async function listLabels(owner: string) {
   return Promise.all(labels.map(async (l) => ({ ...l, tracking: await trackingOf(l).catch(() => l.tracking) })));
 }
 
-export async function printUrl(label: Pick<InboundLabel, "superfrete_id">) {
+export async function printUrl(label: { superfrete_id: string | null }) {
   if (!label.superfrete_id) throw new Error("Etiqueta ainda não emitida.");
   const { url } = await superfrete<{ url?: string }>("/tag/print", { orders: [label.superfrete_id] });
   if (!url || new URL(url).protocol !== "https:") throw new Error("O SuperFrete não devolveu a etiqueta.");

@@ -1612,11 +1612,13 @@ dd {
   background: rgba(239, 233, 222, 0.45);
 }
 
+.settings-tab[aria-current="page"],
 .settings-tab[aria-selected="true"] {
   color: var(--olive-dark);
   background: var(--paper);
 }
 
+.settings-tab[aria-current="page"]::after,
 .settings-tab[aria-selected="true"]::after {
   content: "";
   position: absolute;
@@ -2042,7 +2044,8 @@ body.menu-open {
   .sim-box {
     border: 1px solid ButtonText;
   }
-  .settings-tab[aria-selected="true"]::after {
+  .settings-tab[aria-current="page"]::after,
+.settings-tab[aria-selected="true"]::after {
     border-block-end-color: Highlight;
   }
   a:focus-visible,
@@ -3279,3 +3282,19 @@ label.check input { width: auto; margin-top: 3px; }
   .eco-actions ul,
   .eco-paths ul { grid-template-columns: 1fr; gap: 32px; }
 }
+
+/* Devolução em Minhas compras */
+.returns-tab { margin-top: 20px; gap: 24px; }
+.returns-tab .row .button { flex: none; }
+.return-policy h2 { font-size: 1.25rem; margin: 24px 0 8px; }
+.return-policy h2:first-child { margin-top: 0; }
+.return-policy ol { margin: 0 0 16px; padding-left: 1.25rem; display: grid; gap: 8px; }
+.return-form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; }
+.return-form legend { font-weight: 600; margin-bottom: 10px; }
+.return-option { display: flex !important; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.return-option:has(input:checked) { border-color: var(--olive); background: #f3f4ea; }
+.return-option:has(input:disabled) { cursor: not-allowed; color: var(--dim); }
+.return-option input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 3px 0 0; }
+.return-option small { display: block; margin-top: 4px; color: var(--dim); font-weight: 400; line-height: 1.5; }
+.return-form:not(:has(input[value="credit"]:checked)) .return-pieces { display: none; }
+@media (max-width: 640px) { .returns-tab .row { flex-wrap: wrap; } }
