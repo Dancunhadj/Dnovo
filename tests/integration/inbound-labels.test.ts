@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { User } from "../../lib/auth";
 import { database, one, rows } from "../../lib/db";
-import { cancelLabel, confirmLabelPayment, createLabel, dispatchLabel, issueLabel, type InboundLabel } from "../../lib/inbound-labels";
+import { cancelLabel, confirmLabelPayment, createLabel, dispatchLabel, issueLabel, labelAvailability, lastLabelFailure, type InboundLabel } from "../../lib/inbound-labels";
 
 let directory: string;
 let seller: User;
@@ -68,6 +68,9 @@ it("não cobra quando o saldo SuperFrete não cobre a etiqueta, nem por peça de
   const id = await piece();
   balance = 5;
   await expect(createLabel(seller, [id], "1")).rejects.toThrow("indisponível");
+  expect((await lastLabelFailure())?.etapa).toBe("saldo_superfrete");
+  expect(await labelAvailability(seller)).toMatchObject({ limitCents: 500 });
+  await expect(createLabel({ ...seller, role: "superadmin" }, [id], "1")).rejects.toThrow("Recarregue");
   balance = 500;
   await expect(createLabel(other, [id], "1")).rejects.toThrow("peças próprias");
   expect(await label(id)).toBeUndefined();

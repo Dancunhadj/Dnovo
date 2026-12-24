@@ -56,8 +56,7 @@ export function ShippingCalculator({ pieces = 1 }: { pieces?: number }) {
 }
 
 /** Lista de transportadoras para escolher, com preço e prazo. */
-export function ShippingChoice({ options, error, loading, after }: { options: Option[] | null; error: string; loading: boolean; after?: (chosen: Option) => ReactNode }) {
-  const [selected, setSelected] = useState("");
+export function ShippingChoice({ options, error, loading, selected, onSelect, after }: { options: Option[] | null; error: string; loading: boolean; selected: string; onSelect: (id: string) => void; after?: (chosen: Option) => ReactNode }) {
   const chosen = options?.find((o) => o.id === selected) ?? options?.[0];
   return (
     <fieldset className="shipping-choice">
@@ -65,7 +64,7 @@ export function ShippingChoice({ options, error, loading, after }: { options: Op
       {loading && <p className="muted">Calculando frete…</p>}
       {!loading && error && <p className="shipping-calc-error" role="alert">{error}</p>}
       {!loading && options && options.length > 0 && <ul className="shipping-options">{options.map((o) => (
-        <li key={o.id}><label><input type="radio" name="shipping_service" value={o.id} checked={chosen?.id === o.id} onChange={() => setSelected(o.id)} required /><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></label></li>
+        <li key={o.id}><label><input type="radio" name="shipping_service" value={o.id} checked={chosen?.id === o.id} onChange={() => onSelect(o.id)} required /><span><strong>{o.name}</strong>{o.company && <small> · {o.company}</small>}<br /><small>{days(o)}</small></span><strong>{money(o.priceCents)}</strong></label></li>
       ))}</ul>}
       {!loading && chosen && after?.(chosen)}
     </fieldset>

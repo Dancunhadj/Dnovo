@@ -8,7 +8,7 @@ import { labelAction } from "../actions";
 import { brl } from "../../domain/rules";
 import { PIECES_PER_BOX, isShippingConfigured } from "../../lib/shipping";
 import { isPaymentEnabled } from "../../lib/payments/mercadopago";
-import { labelPieces, listLabels, senderFrom } from "../../lib/inbound-labels";
+import { labelAvailability, labelPieces, listLabels, senderFrom } from "../../lib/inbound-labels";
 import { ShippingDecision } from "../shipping-decision";
 import { DropOffPoints } from "../drop-off-points";
 import { SubmitButton } from "../submit-button";
@@ -32,6 +32,7 @@ export default async function Inbound({searchParams}:{searchParams:Promise<Recor
  const sender=senderFrom(user.name,user.email,ficha?.profile);
  const postal=readProfile(ficha?.profile).postal??"";
  const canBuy=isPaymentEnabled()&&isShippingConfigured();
+ const availability=canBuy&&sender&&unlabeled.length?await labelAvailability(user):{limitCents:null,message:""};
  return <div className="wrap page"><TextLink href="/conta">Minha conta</TextLink><PageTitle title="Meus envios"><p>Com o valor aprovado, simule o frete e escolha como enviar as peças até o D Novo. O envio é por sua conta.</p></PageTitle><Notice query={query}/>
   {labels.filter(l=>l.status!=="dispatched").map(l=>{
    const names=labelPieces(l).map(id=>eligible.find(e=>e.id===id)?.name).filter(Boolean);
@@ -45,7 +46,7 @@ export default async function Inbound({searchParams}:{searchParams:Promise<Recor
      <div className="inline"><a className="button primary" href={"/api/etiquetas/"+l.id} target="_blank" rel="noreferrer">Imprimir etiqueta</a>{names.length>0&&button("dispatch","Já postei")}</div>
      <DropOffPoints postal={sender?.postal_code??postal} company={l.company}/></>}
    </section>;})}
-  {unlabeled.length>0&&<ShippingDecision key={unlabeled.map(e=>e.id).join()} pieces={unlabeled} postal={sender?.postal_code??postal} max={PIECES_PER_BOX} ready={Boolean(sender)} canBuy={canBuy} address={brand.value.inboundAddress}/>}
+  {unlabeled.length>0&&<ShippingDecision key={unlabeled.map(e=>e.id).join()} pieces={unlabeled} postal={sender?.postal_code??postal} max={PIECES_PER_BOX} ready={Boolean(sender)} canBuy={canBuy} availability={availability} address={brand.value.inboundAddress}/>}
   <section className="panel"><h3>Lotes registrados</h3>{shipments.length?shipments.map(s=><div className="row" key={s.id}><div><strong>{s.tracking}</strong><p className="muted">{s.carrier||"Transportadora não informada"} · {date(s.dispatched_at)} · <code>{s.id}</code></p></div><span>{s.received}/{s.expected} recebidas</span></div>):<Empty>Você ainda não registrou envios. Veja suas <Link href="/conta#pecas">peças cadastradas</Link>.</Empty>}</section>
  </div>;
 }

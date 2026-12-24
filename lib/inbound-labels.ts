@@ -44,22 +44,59 @@ async function shippable(tx: Queryable, owner: string, pieces: string[]) {
   return pieces.every((id) => found.some((f) => f.id === id));
 }
 
+type Stage = "dados" | "frete" | "conta_superfrete" | "saldo_superfrete" | "registro" | "mercado_pago";
+const UNAVAILABLE = "A compra de etiqueta está indisponível no momento. Tente mais tarde ou envie por conta própria.";
+/** Motivo real para a equipe; a cliente vê só que está indisponível. */
+const accountProblem = (user: User, stage: "conta_superfrete" | "saldo_superfrete") => user.role === "cliente" ? UNAVAILABLE
+  : stage === "saldo_superfrete" ? "O saldo da carteira do SuperFrete da D Novo não cobre esta etiqueta. Recarregue no painel do SuperFrete. As clientes veem só que está indisponível."
+  : "A conta SuperFrete da D Novo não está pronta para emitir etiquetas. Confira o cadastro no painel do SuperFrete.";
+
+/** Para avisar antes do clique: até quanto a carteira cobre (null = sem limite conhecido) e o texto quando não cobre. */
+export async function labelAvailability(user: User): Promise<{ limitCents: number | null; message: string }> {
+  try {
+    const account = await labelAccount();
+    if (account.status !== "pronta") return { limitCents: 0, message: accountProblem(user, "conta_superfrete") };
+    return { limitCents: account.balanceCents, message: accountProblem(user, "saldo_superfrete") };
+  } catch { return { limitCents: 0, message: UNAVAILABLE }; }
+}
+
+/** Última falha ao abrir o pagamento de uma etiqueta, para /api/health (só a etapa, sem dados da pessoa). */
+export async function lastLabelFailure() {
+  const failure = await one<{ detail: { stage?: string } | string; created_at: string }>("SELECT detail,created_at FROM audit WHERE entity='inbound_label' AND action='payment.failed' ORDER BY created_at DESC LIMIT 1");
+  return failure ? { em: failure.created_at, etapa: parse<{ stage?: string }>(failure.detail).stage ?? null } : null;
+}
+
 /** Recalcula o frete no servidor, registra a etiqueta e abre a cobrança. Devolve a URL de pagamento (null no sandbox). */
 export async function createLabel(user: User, ids: string[], service: string): Promise<string | null> {
+  const progress: { stage: Stage } = { stage: "dados" };
+  try { return await openLabelPayment(user, ids, service, progress); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : "erro desconhecido";
+    console.error("[dnovo:etiqueta] Falha ao abrir o pagamento.", progress.stage, message);
+    await audit(await database(), user.id, "inbound_label", user.id, "payment.failed", { stage: progress.stage, message: message.slice(0, 300) }).catch(() => {});
+    throw error;
+  }
+}
+
+async function openLabelPayment(user: User, ids: string[], service: string, progress: { stage: Stage }): Promise<string | null> {
   if (!isPaymentEnabled()) throw new Error("A compra de etiqueta está indisponível no momento.");
   const pieces = [...new Set(ids)];
   if (!pieces.length) throw new Error("Escolha as peças que vão na caixa.");
   if (pieces.length > PIECES_PER_BOX) throw new Error(`Cada etiqueta leva até ${PIECES_PER_BOX} peças. Compre outra para as demais.`);
   const sender = senderFrom(user.name, user.email, (await one<{ profile: unknown }>("SELECT profile FROM users WHERE id=$1", [user.id]))?.profile);
   if (!sender) throw new Error("Complete nome e sobrenome, telefone e endereço em Meus dados para comprar a etiqueta.");
+  progress.stage = "frete";
   const option = (await quoteShipping(sender.postal_code, pieces.length, "entrada")).find((o) => o.id === service);
   if (!option) throw new Error("Escolha uma forma de envio.");
   // Confere a conta SuperFrete antes de cobrar: ninguém paga por uma etiqueta que não pode ser emitida.
+  progress.stage = "conta_superfrete";
   const account = await labelAccount();
   if (account.status !== "pronta" || (account.balanceCents !== null && account.balanceCents < option.priceCents)) {
     void sendMail({ to: "site@dnovo.com.br", subject: "Etiqueta de envio indisponível no site", text: `Uma vendedora tentou comprar uma etiqueta e não conseguiu. Situação da conta SuperFrete: ${account.status === "pronta" ? "saldo insuficiente" : account.status}.` });
-    throw new Error("A compra de etiqueta está indisponível no momento. Tente mais tarde ou envie por conta própria.");
+    if (account.status === "pronta") progress.stage = "saldo_superfrete";
+    throw new Error(accountProblem(user, account.status === "pronta" ? "saldo_superfrete" : "conta_superfrete"));
   }
+  progress.stage = "registro";
   const label = await (await database()).transaction(async (tx) => {
     await rows("SELECT id FROM users WHERE id=$1 FOR UPDATE", [user.id], tx);
     if (!(await shippable(tx, user.id, pieces))) throw new Error("Selecione peças próprias com propostas aceitas.");
@@ -71,6 +108,7 @@ export async function createLabel(user: User, ids: string[], service: string): P
     return created;
   });
   if (!isMercadoPagoConfigured()) return null;
+  progress.stage = "mercado_pago";
   try {
     const { checkoutUrl } = await createCheckoutPreference({
       orderId: label.id, buyerEmail: user.email, itemNames: [`Frete ${option.name} até o D Novo`], externalAmountCents: label.price,

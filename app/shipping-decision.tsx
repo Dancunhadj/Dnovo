@@ -12,8 +12,9 @@ type Way = "partner" | "own";
  * Depois do valor aprovado: simula o frete e escolhe entre o parceiro SuperFrete (transportadora, onde postar, pagamento e etiqueta)
  * e o envio por conta própria (endereço e rastreamento). `ready` é false quando falta algo na ficha para emitir a etiqueta.
  */
-export function ShippingDecision({ pieces, postal, max, ready, canBuy, address }: { pieces: { id: string; name: string }[]; postal: string; max: number; ready: boolean; canBuy: boolean; address: string }) {
+export function ShippingDecision({ pieces, postal, max, ready, canBuy, availability, address }: { pieces: { id: string; name: string }[]; postal: string; max: number; ready: boolean; canBuy: boolean; availability: { limitCents: number | null; message: string }; address: string }) {
   const [picked, setPicked] = useState<string[]>(pieces.slice(0, max).map((p) => p.id));
+  const [service, setService] = useState("");
   const [way, setWay] = useState<Way | "">("");
   const { options, error, loading, run } = useQuote(Math.max(1, picked.length), true);
   useEffect(() => { if (postal.length === 8) run(postal); }, [postal, run]);
@@ -21,6 +22,8 @@ export function ShippingDecision({ pieces, postal, max, ready, canBuy, address }
   const chosenPieces = picked.map((id) => <input key={id} type="hidden" name="pieces" value={id} />);
   const tooMany = picked.length > max;
   const cheapest = options?.[0];
+  const chosen = options?.find((o) => o.id === service) ?? cheapest;
+  const blocked = Boolean(chosen && availability.limitCents !== null && chosen.priceCents > availability.limitCents);
   const ways: [Way, string, string][] = [
     ...(canBuy ? [["partner", "Com nosso parceiro SuperFrete", cheapest ? `A partir de ${money(cheapest.priceCents)}. Você paga aqui e imprime a etiqueta.` : loading ? "Calculando frete…" : "Você paga aqui e imprime a etiqueta."] as [Way, string, string]] : []),
     ["own", "Por conta própria", "Você contrata a transportadora e informa o rastreamento."],
@@ -44,9 +47,10 @@ export function ShippingDecision({ pieces, postal, max, ready, canBuy, address }
         : tooMany ? <p className="shipping-calc-error" role="alert">Cada etiqueta leva até {max} peças. Desmarque algumas e compre outra etiqueta para elas depois.</p>
         : <form action={buyLabel} className="stack">
           {chosenPieces}
-          <ShippingChoice options={options} error={error} loading={loading} after={(o) => <DropOffPoints postal={postal} company={o.company} />} />
+          <ShippingChoice options={options} error={error} loading={loading} selected={service} onSelect={setService} after={(o) => <DropOffPoints postal={postal} company={o.company} />} />
           <p className="muted">Use uma caixa de até 20 x 30 x 35 cm e 1 kg. A etiqueta é liberada para impressão quando o pagamento for confirmado.</p>
-          <SubmitButton disabled={!picked.length || loading || !options?.length}>Ir para o pagamento</SubmitButton>
+          {blocked && !loading && <p className="notice error" role="alert">{availability.message}</p>}
+          <SubmitButton disabled={!picked.length || loading || !options?.length || blocked}>Ir para o pagamento</SubmitButton>
         </form>)}
       {way === "own" && <form action={registerInbound} className="stack">
         {chosenPieces}
