@@ -43,6 +43,9 @@ test("banner rotativo leva à página de moda circular",async({page})=>{
  await banner.getByRole("button",{name:"Banner anterior"}).click();
  await banner.getByRole("link",{name:"Fazer a conta"}).click();
  await expect(page).toHaveURL(/\/moda-circular#calculadora$/);
+ const store=page.getByRole("region",{name:"Quanto as peças da D Novo economizam para o planeta"});
+ await expect(store).toContainText(/\d+ peças que já existem/);
+ await expect(store).toContainText("litros de água");
  const result=page.getByRole("status").filter({hasText:"litros de água"});
  await expect(result).toContainText("3 peças usadas");
  await expect(result).toContainText("780 litros");
