@@ -32,3 +32,18 @@ export function pieceImpact(category: string, item?: string | null): Impact | nu
   if (!kg) return null;
   return { co2: kg * PER_KG.co2, water: kg * PER_KG.water, energy: kg * PER_KG.energy, waste: kg };
 }
+
+/** Soma de vários tipos de peça. `pieces` conta só as que têm base para estimar. */
+export function totalImpact(groups: readonly { category: string; item?: string | null; quantity: number }[]): Impact & { pieces: number } {
+  const total = { pieces: 0, co2: 0, water: 0, energy: 0, waste: 0 };
+  for (const { category, item, quantity } of groups) {
+    const impact = pieceImpact(category, item);
+    if (!impact) continue;
+    total.pieces += quantity;
+    total.co2 += impact.co2 * quantity;
+    total.water += impact.water * quantity;
+    total.energy += impact.energy * quantity;
+    total.waste += impact.waste * quantity;
+  }
+  return total;
+}

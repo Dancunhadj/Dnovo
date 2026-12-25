@@ -4,6 +4,9 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { TextLink } from "../ui";
 import { ImpactCalculator } from "./impact-calculator";
+import { StoreImpact } from "./store-impact";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Moda circular: vista o que já existe",
@@ -135,6 +138,8 @@ export default function CircularFashion() {
           </div>
         </div>
       </section>
+
+      <StoreImpact />
 
       <section className="wrap eco-phases">
         <div>
@@ -282,8 +287,8 @@ export default function CircularFashion() {
             <a href="https://www.aljazeera.com/gallery/2021/11/8/chiles-desert-dumping-ground-for-fast-fashion-leftovers" target="_blank" rel="noreferrer">AFP e Al Jazeera, 2021</a>. Peças usadas que substituem novas:{" "}
             <a href="https://www.wrap.ngo/media-centre/press-releases/fast-fashion-could-be-left-peg-preloved-and-repair-displace-new-sales" target="_blank" rel="noreferrer">WRAP, Reino Unido, 2025</a>.
           </p>
-          <p>
-            A calculadora é uma estimativa: usa o peso médio de cada tipo de peça e considera só a fabricação de uma nova, sem contar o frete. Água e CO₂ vêm da mesma agência. A energia vem da{" "}
+          <p id="como-calculamos">
+            A calculadora e a soma das peças da D Novo são estimativas: usam o peso médio de cada tipo de peça e consideram só a fabricação de uma nova, sem contar o frete. Água e CO₂ vêm da mesma agência. A energia vem da{" "}
             <a href="https://www.cam.ac.uk/research/news/well-dressed" target="_blank" rel="noreferrer">Universidade de Cambridge</a>. Resíduos são o peso da peça que continua em uso.
           </p>
         </details>

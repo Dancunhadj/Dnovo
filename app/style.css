@@ -3187,6 +3187,16 @@ label.check input { width: auto; margin-top: 3px; }
 .eco-label small { display: block; font-size: 0.75rem; line-height: 1.45; color: var(--dim); }
 @keyframes eco-label-in { from { opacity: 0; transform: rotate(7deg) translateY(-14px); } 60% { opacity: 1; transform: rotate(-4.5deg); } }
 
+.eco-store { padding-top: clamp(48px, 7vw, 88px); }
+.eco-store > p { margin-top: 14px; max-width: 68ch; color: var(--dim); }
+.eco-store ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 28px 0 16px; padding: 0; list-style: none; }
+.eco-store li { display: grid; align-content: start; gap: 16px; padding: 22px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 0.9375rem; }
+.eco-store li strong { display: block; font: 500 clamp(1.5rem, 1.1rem + 1.1vw, 2.125rem)/1.15 var(--serif); font-variant-numeric: lining-nums; color: var(--olive-dark); }
+.eco-store small { font-size: 0.875rem; color: var(--dim); }
+.eco-store small a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 950px) { .eco-store ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .eco-store li { padding: 16px; } }
+
 .eco-phases { display: grid; grid-template-columns: 1fr 1fr; gap: 32px clamp(32px, 6vw, 96px); align-items: center; padding-block: clamp(48px, 7vw, 88px); }
 .eco-phases p { margin-top: 16px; max-width: 52ch; color: var(--dim); }
 .eco-bar { display: flex; gap: 3px; height: 72px; overflow: hidden; border-radius: var(--radius-sm); }

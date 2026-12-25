@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Droplet, Leaf, Lightbulb, Minus, Plus, Trash2 } from "lucide-react";
-import { pieceImpact, type Impact } from "../../domain/impact";
+import { totalImpact } from "../../domain/impact";
 import { rounded } from "../planet-impact";
 
 /** Itens da tabela de domain/impact.ts, para bater com o número mostrado na página de cada peça. */
@@ -23,15 +23,7 @@ export function ImpactCalculator() {
   const change = (index: number, step: number) =>
     setCounts((current) => current.map((count, i) => (i === index ? Math.min(MAX, Math.max(0, count + step)) : count)));
 
-  const total: Impact = { co2: 0, water: 0, energy: 0, waste: 0 };
-  pieces.forEach(({ category, item }, index) => {
-    const impact = pieceImpact(category, item);
-    if (!impact) return;
-    total.co2 += impact.co2 * counts[index];
-    total.water += impact.water * counts[index];
-    total.energy += impact.energy * counts[index];
-    total.waste += impact.waste * counts[index];
-  });
+  const total = totalImpact(pieces.map(({ category, item }, index) => ({ category, item, quantity: counts[index] })));
   const quantity = counts.reduce((sum, count) => sum + count, 0);
 
   return (
