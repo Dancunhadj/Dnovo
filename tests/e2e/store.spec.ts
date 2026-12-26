@@ -379,3 +379,26 @@ test("newsletter: confirmação junto do formulário e lista no admin",async({pa
  await page.getByRole("button",{name:"Cancelar inscrição"}).click();
  await expect(page.getByRole("status")).toContainText("Inscrição cancelada");
 });
+test.describe("primeira visita",()=>{
+ test.use({storageState:{cookies:[],origins:[]}});
+ test("pop-up de boas-vindas convida ao cadastro uma única vez",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const popup=page.getByRole("dialog",{name:/Seja bem-vindo/});
+  await page.goto("/");
+  await expect(popup).toBeVisible();
+  await expect(popup).toContainText("frete grátis na sua primeira compra");
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await page.goto("/comprar"); await page.waitForTimeout(2500);
+  await expect(popup).toBeHidden();
+  await page.evaluate(()=>localStorage.clear()); await page.goto("/");
+  await popup.getByRole("link",{name:"Quero meu frete grátis"}).click();
+  await expect(page).toHaveURL(/\/cadastro$/);
+  await expect(popup).toBeHidden();
+  await page.evaluate(()=>localStorage.clear()); await page.reload(); await page.waitForTimeout(2500);
+  await expect(popup).toBeHidden();
+  await login(page,"cliente@demo.dnovo.test");
+  await page.goto("/"); await page.waitForTimeout(2500);
+  await expect(popup).toBeHidden();
+ });
+});

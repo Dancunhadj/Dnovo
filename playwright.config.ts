@@ -1,7 +1,10 @@
 import { defineConfig } from "@playwright/test";
+const baseURL=process.env.DNOVO_TEST_URL||"http://127.0.0.1:3100";
+// O convite da primeira visita já consta como visto; o teste dele começa com o armazenamento vazio.
+const storageState={cookies:[],origins:[{origin:new URL(baseURL).origin,localStorage:[{name:"dnovo:boas-vindas",value:String(Date.now())}]}]};
 export default defineConfig({
  testDir:"./tests/e2e", workers:1,timeout:60000,
- use:{baseURL:process.env.DNOVO_TEST_URL||"http://127.0.0.1:3100",launchOptions:{executablePath:process.env.DNOVO_CHROMIUM||undefined}},
+ use:{baseURL,storageState,launchOptions:{executablePath:process.env.DNOVO_CHROMIUM||undefined}},
  webServer:process.env.DNOVO_TEST_URL?undefined:[
   {command:"node tests/e2e/superfrete-mock.mjs",url:"http://127.0.0.1:3199/health",timeout:10000},
   {

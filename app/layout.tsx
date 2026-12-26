@@ -10,6 +10,7 @@ import { MobileMenu } from "./mobile-menu";
 import { NavLink } from "./nav-links";
 import { SearchField, SearchForm } from "./search-form";
 import { categoryLinks, siteName } from "./ui";
+import { WelcomePopup } from "./welcome-popup";
 import "./style.css";
 
 export const metadata: Metadata = {
@@ -166,6 +167,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </footer>
         <BottomNav />
+        <WelcomePopup signedIn={actorName !== null} />
       </body>
     </html>
   );
